@@ -7,8 +7,6 @@ Two labs for the MSc course *Language Processing Technologies* (University of Si
 | 1 | Pretraining and supervised fine-tuning (SFT) | [lab1-pretraining-sft/slides.html](lab1-pretraining-sft/slides.html) |
 | 2 | Preference training and RL with verifiable rewards | coming |
 
-Online: https://kamyarzeinalipour.github.io/lpt-llm-labs/
-
 ## Presenting
 
 The slides are one self-contained HTML file with no external downloads, so they work offline.
@@ -31,10 +29,11 @@ The slides are one self-contained HTML file with no external downloads, so they 
 
 | Min | Part |
 |---|---|
-| 0–8 | Why this lab, the four-stage pipeline, today's plan |
-| 8–42 | **Pretraining**: "be the language model" game, the objective, live counting-LM demo, base models, *the pull of the familiar*, pair talk |
-| 42–68 | **SFT**: chat template and loss mask (live), SFT data, the Villanova2 mixture, a mixture exercise, what SFT changes and what it does not, evaluation |
-| 68–84 | **Pair exercise**: design two prompts that differ in one feature, predict, test |
-| 84–90 | Take-aways, next lab, reading |
+| 0–11 | Consent form; each student writes two "traps" (prompts they expect an AI assistant to get wrong) in an online form |
+| 11–16 | Why this lab, the four-stage pipeline, today's plan |
+| 16–41 | **Pretraining**: "be the language model" game, the objective, live counting-LM demo, base models, *the pull of the familiar*, pair talk |
+| 41–61 | **SFT**: chat template and loss mask (live), SFT data, the Villanova2 mixture, a mixture exercise, what SFT changes and what it does not, evaluation |
+| 61–79 | Two new traps in the second form, then all four tested in pairs |
+| 80–90 | Take-aways, next lab, reading |
 
-Nothing is collected from students in this lab.
+The traps are used for research only from students who sign the consent form.
