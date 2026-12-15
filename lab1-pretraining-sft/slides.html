@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lab 1 · How an LLM is made: pretraining and SFT</title>
+<style>
+:root{
+  --ink:#1b1f24; --muted:#5b6470; --line:#d9dde3; --paper:#fbfaf7; --card:#ffffff;
+  --accent:#1f4e8c; --accent-soft:#e6eef8; --warm:#b5651d; --warm-soft:#fbeedd; --good:#2e7d4f;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#20242a;font-family:var(--sans);color:var(--ink)}
+#stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#deck{width:1600px;height:900px;position:relative;transform-origin:center center}
+.slide{position:absolute;inset:0;background:var(--paper);padding:72px 96px 70px;display:none;flex-direction:column}
+.slide.active{display:flex}
+.slide h1{font-size:64px;line-height:1.08;margin:0 0 24px;letter-spacing:-.5px}
+.slide h2{font-size:52px;line-height:1.12;margin:0 0 32px;letter-spacing:-.3px}
+.slide h3{font-size:30px;margin:0 0 12px;color:var(--accent)}
+.slide p,.slide li{font-size:32px;line-height:1.42}
+.slide ul{margin:0;padding-left:1.1em}
+.slide li{margin:0 0 14px}
+.kicker{font-size:22px;font-weight:600;text-transform:uppercase;letter-spacing:2px;color:var(--accent);margin-bottom:14px}
+.muted{color:var(--muted)}
+.small{font-size:22px!important}
+.foot{position:absolute;left:96px;right:96px;bottom:26px;display:flex;justify-content:space-between;font-size:18px;color:var(--muted)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:start}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:32px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:26px 30px}
+.card p,.card li{font-size:28px}
+.note{border-left:6px solid var(--warm);background:var(--warm-soft);padding:18px 24px;border-radius:0 10px 10px 0;font-size:26px;line-height:1.4}
+.key{border-left:6px solid var(--accent);background:var(--accent-soft);padding:18px 24px;border-radius:0 10px 10px 0;font-size:28px;line-height:1.4}
+code,.mono{font-family:var(--mono)}
+.formula{font-family:"Cambria Math","STIX Two Math",Georgia,serif;font-size:40px;text-align:center;padding:22px;background:var(--card);border:1px solid var(--line);border-radius:14px;margin:8px 0 28px}
+.step{visibility:hidden}
+.step.shown{visibility:visible}
+.center{align-items:center;justify-content:center;text-align:center}
+.section{background:var(--accent);color:#fff}
+.section h1{font-size:80px}
+.section .kicker{color:#cfe0f5}
+.section p{color:#e8f0fa}
+/* pipeline */
+.pipe{display:flex;align-items:stretch;gap:0;margin:26px 0 36px}
+.stage{flex:1;border:2px solid var(--line);background:var(--card);border-radius:14px;padding:20px 22px;position:relative}
+.stage b{display:block;font-size:28px;margin-bottom:6px}
+.stage span{font-size:23px;color:var(--muted);line-height:1.35;display:block}
+.stage.on{border-color:var(--accent);background:var(--accent-soft)}
+.stage .tag{position:absolute;top:-16px;left:18px;background:var(--accent);color:#fff;font-size:16px;font-weight:700;padding:3px 10px;border-radius:20px;letter-spacing:1px}
+.stage .tag.later{background:#8a929c}
+.arrow{width:46px;display:flex;align-items:center;justify-content:center;font-size:34px;color:var(--muted)}
+/* guess game */
+.guess{display:grid;grid-template-columns:1fr auto;gap:10px 30px;align-items:baseline}
+.guess .q{font-size:34px}
+.guess .a{font-size:34px;font-weight:700;color:var(--accent)}
+/* demo */
+.demo{display:grid;grid-template-columns:560px 1fr;gap:40px;flex:1;min-height:0}
+.ctl label{display:block;font-size:22px;color:var(--muted);margin:18px 0 6px}
+.ctl input[type=text]{width:100%;font-size:28px;padding:10px 14px;border:2px solid var(--line);border-radius:10px;font-family:var(--mono)}
+.ctl input[type=range]{width:100%}
+.ctl .val{font-size:26px;font-weight:700}
+button{font:inherit;font-size:22px;padding:10px 18px;border-radius:10px;border:2px solid var(--accent);background:#fff;color:var(--accent);cursor:pointer}
+button:hover{background:var(--accent-soft)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--warm);outline-offset:2px}
+.bars{display:flex;flex-direction:column;gap:12px}
+.bar{display:grid;grid-template-columns:190px 1fr 110px;align-items:center;gap:14px;font-size:26px}
+.bar .w{font-family:var(--mono)}
+.bar .track{height:34px;background:#eef0f3;border-radius:6px;overflow:hidden}
+.bar .fill{height:100%;background:var(--accent);transition:width .25s}
+.bar .pct{text-align:right;font-variant-numeric:tabular-nums}
+.ctxinfo{font-size:22px;color:var(--muted);margin-bottom:16px;min-height:30px}
+.sample{font-family:var(--mono);font-size:24px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 18px;min-height:64px;margin-top:14px}
+/* chat template */
+.toks{display:flex;flex-wrap:wrap;gap:8px;font-family:var(--mono);font-size:24px;line-height:1}
+.tok{padding:9px 10px;border-radius:7px;background:#eef0f3;border:1px solid transparent;transition:all .2s}
+.tok.sp{background:#e3e6ea;color:#59616b;font-weight:700}
+.masked .tok.ans{background:var(--warm-soft);border-color:var(--warm);color:#7a3f0c}
+.masked .tok.ctx{opacity:.45}
+.legend{display:flex;gap:28px;font-size:22px;color:var(--muted);margin-top:22px}
+.legend i{display:inline-block;width:22px;height:22px;border-radius:5px;vertical-align:-4px;margin-right:8px}
+/* compare */
+.chat{font-size:24px;line-height:1.45}
+.chat .u{font-weight:700;margin-bottom:8px}
+.chat .m{font-family:var(--mono);font-size:22px;background:#f3f4f6;border-radius:10px;padding:14px 16px;white-space:pre-wrap}
+.big-num{font-size:56px;font-weight:800;color:var(--accent);line-height:1.05}
+.big-lbl{font-size:22px;color:var(--muted);margin-top:6px}
+.refs li{font-size:22px;margin-bottom:12px}
+/* nav hint */
+#hint{position:fixed;right:14px;top:10px;font-size:13px;color:#9aa3ad;font-family:var(--sans);transition:opacity 1s}
+/* presenter */
+body.presenter{background:#14171b;color:#e9ecef}
+body.presenter #stage,body.presenter #hint{display:none}
+#pv{display:none}
+body.presenter #pv{display:grid;grid-template-columns:1.4fr 1fr;gap:24px;padding:24px;height:100%}
+#pv .now{font-size:20px;color:#9aa3ad}
+#pv h1{font-size:34px;margin:6px 0 18px}
+#pv .notes{font-size:26px;line-height:1.5;white-space:pre-wrap;overflow:auto;max-height:78vh}
+#pv .side{border-left:1px solid #2c3137;padding-left:24px}
+#pv .clock{font-size:64px;font-variant-numeric:tabular-nums;font-weight:700}
+#pv .next{font-size:22px;color:#c4cbd2;margin-top:20px}
+#pv button{border-color:#7fa7d9;color:#cfe0f5;background:transparent;margin-right:8px}
+@media print{
+  @page{size:1600px 900px;margin:0}
+  html,body{background:#fff}
+  #stage{position:static;display:block}
+  #deck{transform:none!important;width:1600px;height:auto}
+  .slide{display:flex!important;position:relative;width:1600px;height:900px;page-break-after:always}
+  .step{visibility:visible}
+  #hint{display:none}
+}
+</style>
+</head>
+<body>
+<div id="stage"><div id="deck">
+
+<!-- ============================== OPENING ============================== -->
+<section class="slide center section" data-title="Title" data-min="0" data-notes="Welcome. Today and next time: how a large language model is actually made, stage by stage.
+The thread through both labs: if you know HOW it was trained, you can guess WHERE it will go wrong.
+Today is the first half of the pipeline: pretraining and supervised fine-tuning (SFT).
+Light lab: no heavy maths, two small live demos, one exercise at the end.">
+  <div class="kicker">Language Processing Technologies · Lab 1</div>
+  <h1>How an LLM is made<br>Part 1: pretraining and SFT</h1>
+  <p style="margin-top:28px">Kamyar Zeinalipour · University of Siena · 16 December 2026</p>
+</section>
+
+<section class="slide" data-title="The question for both labs" data-min="2" data-notes="Ask the room first: who uses ChatGPT / Claude / Gemini at least weekly? Most hands go up.
+Then: when it is wrong, do you know WHY it was wrong? Usually no: it just 'hallucinated'.
+Our claim for these two labs: many errors are not random. They are side effects of the training recipe. Each stage leaves fingerprints.
+Today you get the fingerprints of stages 1 and 2.">
+  <div class="kicker">Why this lab</div>
+  <h2>The question we will keep asking</h2>
+  <div class="key" style="font-size:40px;padding:30px 34px;margin-bottom:40px">Given <b>how</b> this model was trained,<br>where would you expect it to go wrong?</div>
+  <ul>
+    <li class="step">Each training stage gives the model a goal.</li>
+    <li class="step">The model gets very good at that goal, including where the goal and what you want differ.</li>
+    <li class="step">So many errors are <b>predictable side effects</b>, not random noise.</li>
+  </ul>
+</section>
+
+<section class="slide" data-title="The pipeline" data-min="4" data-notes="Walk left to right. Stress: every modern assistant (GPT, Claude, Gemini, Llama, Mistral, Villanova) follows roughly this pipeline.
+Stage 1 is by far the most expensive (weeks to months on thousands of GPUs). Stages 2-4 are much cheaper but change behaviour a lot.
+Today: 1 and 2. Next lab: 3 and 4.
+Mention that Villanova2, which I worked on, went through all four stages: so I'll use it as a running example.">
+  <div class="kicker">The big picture</div>
+  <h2>Four stages from raw text to assistant</h2>
+  <div class="pipe">
+    <div class="stage on"><span class="tag">TODAY</span><b>1 · Pretraining</b><span>Predict the next token on trillions of tokens of text and code.<br>→ a <i>base model</i></span></div>
+    <div class="arrow">→</div>
+    <div class="stage on"><span class="tag">TODAY</span><b>2 · SFT</b><span>Same objective, but on example conversations.<br>→ an <i>assistant</i></span></div>
+    <div class="arrow">→</div>
+    <div class="stage"><span class="tag later">LAB 2</span><b>3 · Preference training</b><span>Learn which of two answers people (or judges) prefer, e.g. DPO.</span></div>
+    <div class="arrow">→</div>
+    <div class="stage"><span class="tag later">LAB 2</span><b>4 · RL with rewards</b><span>Reward answers that can be checked, e.g. GRPO on maths and code.</span></div>
+  </div>
+  <p class="muted small">Cost: stage 1 dominates (weeks on thousands of GPUs). Stages 2–4 are far cheaper but change behaviour the most visibly.</p>
+  <div class="foot"><span>Lab 1 · pretraining and SFT</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="Plan for today" data-min="6" data-notes="Show the plan with timings so they know it's light. Ends with a pair exercise.">
+  <div class="kicker">Today, 90 minutes</div>
+  <h2>Plan</h2>
+  <div class="grid2">
+    <div class="card"><h3>Part 1 · Pretraining <span class="muted small">~35 min</span></h3>
+      <ul><li>Be the language model (game)</li><li>One objective: the next token</li><li>Live demo: a counting language model</li><li>What a base model does</li></ul></div>
+    <div class="card"><h3>Part 2 · SFT <span class="muted small">~30 min</span></h3>
+      <ul><li>From base model to assistant</li><li>Chat templates and the loss mask</li><li>Building an SFT mixture: Villanova2</li><li>What SFT changes and what it does not</li></ul></div>
+  </div>
+  <p style="margin-top:30px"><b>Part 3 · Pair exercise</b> <span class="muted">~15 min</span>: design a probe that uses what you learned.</p>
+  <div class="foot"><span>Lab 1 · pretraining and SFT</span><span class="num"></span></div>
+</section>
+
+<!-- ============================== PART 1: PRETRAINING ============================== -->
+<section class="slide center section" data-title="Part 1" data-min="8" data-notes="Section break.">
+  <div class="kicker">Part 1</div>
+  <h1>Pretraining</h1>
+  <p>One objective, a lot of text.</p>
+</section>
+
+<section class="slide" data-title="Game: be the language model" data-min="9" data-notes="Game: read each prefix aloud, let them shout the next word, THEN press → to reveal.
+Point at the end: for some prefixes everyone agrees instantly (Once upon a... time). For others there's no agreement (The committee postponed the...).
+Why do you all agree on 'time'? Because you have seen that exact sequence thousands of times. That is exactly what a language model learns: how predictable each continuation is, from how often it was seen.">
+  <div class="kicker">Warm-up game</div>
+  <h2>Be the language model: what comes next?</h2>
+  <div class="guess">
+    <div class="q">Once upon a …</div><div class="a step">time</div>
+    <div class="q">To be or not to …</div><div class="a step">be</div>
+    <div class="q">The capital of Italy is …</div><div class="a step">Rome</div>
+    <div class="q">Thank you very …</div><div class="a step">much</div>
+    <div class="q">The committee postponed the …</div><div class="a step">meeting? vote? decision? <span class="muted">(no agreement)</span></div>
+  </div>
+  <p class="step key" style="margin-top:34px">You agreed instantly when you had seen the sequence many times. A language model learns exactly this: <b>how likely each continuation is</b>, from how often it appeared.</p>
+  <div class="foot"><span>Lab 1 · pretraining</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="The objective" data-min="13" data-notes="The whole of pretraining is this one line. Read it in words: for every position t in every text, make the probability of the true next token as high as possible.
+Tokens: they had the tokenization lecture; just remind them tokens are sub-word pieces, not words.
+Self-supervised: no labels needed, the text is its own label. That is why we can use trillions of tokens.
+Today I'll talk about 'words' in demos for simplicity: same idea with tokens.">
+  <div class="kicker">Stage 1 · pretraining</div>
+  <h2>One objective: predict the next token</h2>
+  <div class="formula">ℒ(θ) = − Σ<sub>t</sub> log p<sub>θ</sub>( x<sub>t</sub> | x<sub>1</sub>, …, x<sub>t−1</sub> )</div>
+  <div class="grid3">
+    <div class="card"><h3>In words</h3><p>At every position, make the true next token as probable as possible.</p></div>
+    <div class="card"><h3>No labels</h3><p>The text is its own answer key: <i>self-supervised</i>. So we can use trillions of tokens.</p></div>
+    <div class="card"><h3>What you get</h3><p>A <i>base model</i>: a probability distribution over the next token, given any prefix.</p></div>
+  </div>
+  <div class="foot"><span>Lab 1 · pretraining</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="Demo: a counting language model" data-min="16" data-notes="LIVE DEMO. This is a 4-gram model: it looks at up to the last 3 words, counts what followed them in a small training text, and turns counts into probabilities. If that exact 3-word context never occurred, it falls back to 2 words, then 1.
+1) Default prefix 'the early bird catches the' with 10 copies: worm about 77%; the rest is wind, fly, insect (other birds in the training text).
+2) Drag the slider to 0 copies of the proverb: worm disappears; only wind/fly/insect remain.
+3) Drag it up to 40: worm becomes almost certain (93%). Same context, only the frequency changed.
+4) Type 'the old fisherman catches the' -> fish. Type 'the cat catches the' -> mouse.
+5) Press 'Sample a sentence' a few times.
+Message: the probabilities are a mirror of how often things appeared in training. A neural LM is much smarter than counting, but it is trained on the same objective, so frequency still shapes its probabilities.">
+  <div class="kicker">Live demo</div>
+  <h2 style="margin-bottom:20px">A tiny counting language model</h2>
+  <div class="demo">
+    <div class="ctl">
+      <label for="ng-prefix">Prefix (type anything; lower case)</label>
+      <input id="ng-prefix" type="text" value="the early bird catches the" autocomplete="off" spellcheck="false">
+      <label for="ng-copies">Copies of “the early bird catches the worm” in the training text: <span class="val" id="ng-copies-v">10</span></label>
+      <input id="ng-copies" type="range" min="0" max="40" value="10">
+      <p class="small muted" style="margin:14px 0 18px">Training text: <span id="ng-size"></span> sentences about cats, nets, goalkeepers, fishermen… plus the proverb.</p>
+      <button id="ng-sample">Sample a sentence</button>
+      <div class="sample" id="ng-out" aria-live="polite">…</div>
+    </div>
+    <div>
+      <div class="ctxinfo" id="ng-ctx"></div>
+      <div class="bars" id="ng-bars"></div>
+    </div>
+  </div>
+  <div class="foot"><span>Lab 1 · pretraining · demo</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="From counting to Transformers" data-min="24" data-notes="Bridge from the toy to the real thing.
+Left: the counting model can only repeat contexts it has literally seen.
+Right: a Transformer shares statistical strength across similar contexts (it generalises), it can use the whole prompt, and it is enormously bigger.
+But the bottom line is the key: SAME objective. So the probabilities of a real LLM are still shaped by how frequent things were in its training data. McCoy et al. call these the 'embers of autoregression'.">
+  <div class="kicker">From the toy to the real thing</div>
+  <h2>A Transformer is far better at this game, but plays the same game</h2>
+  <div class="grid2">
+    <div class="card"><h3>Counting model</h3><ul><li>Only contexts it has literally seen</li><li>No notion that “cat” and “kitten” are similar</li><li>Thousands of counts</li></ul></div>
+    <div class="card"><h3>Transformer LM</h3><ul><li>Generalises across similar contexts</li><li>Represents meaning, not only exact word sequences</li><li>Billions of parameters, trillions of tokens</li></ul></div>
+  </div>
+  <p class="key" style="margin-top:34px">Same objective → its probabilities still carry the frequencies of its training data. Familiar sequences get very high probability.</p>
+  <div class="foot"><span>Lab 1 · pretraining · see McCoy et al. 2024, “Embers of autoregression”</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="What goes into pretraining" data-min="27" data-notes="Keep it short. The point is scale and variety, and that data choices are design decisions: filtering, deduplication, mixing languages and code.
+Villanova was trained from scratch (not continued from someone else's model), so the team made all of these choices. European languages were a priority.
+Ask: what is over-represented on the web? (English, popular topics, famous texts, boilerplate.) That matters for the next slide.">
+  <div class="kicker">Stage 1 · data</div>
+  <h2>What goes into pretraining</h2>
+  <div class="grid2">
+    <div>
+      <ul>
+        <li>Web pages, books, encyclopaedias, papers, code</li>
+        <li>Filtered for quality, deduplicated, mixed by language and domain</li>
+        <li>Modern models: <b>trillions</b> of tokens</li>
+        <li class="step">Some texts appear <b>thousands of times</b>: famous quotes, proverbs, classic puzzles, licences, boilerplate code</li>
+      </ul>
+    </div>
+    <div class="card"><h3>Example: Villanova</h3><p>An open European model family, <b>trained from scratch</b> by our team, with European languages as a priority.</p><p class="muted small">Training from scratch means making every data decision yourself: which sources, which languages, how much code, what to filter.</p></div>
+  </div>
+  <p class="step note" style="margin-top:30px">Question for you: what is <b>over-represented</b> on the web, compared with what users actually ask?</p>
+  <div class="foot"><span>Lab 1 · pretraining</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="What a base model does" data-min="30" data-notes="Important conceptual point: a base model does not 'answer'. It continues documents.
+If you give it a question, the most likely continuation on the web might be... more questions (a quiz page, an FAQ list).
+These outputs are illustrative, written for the slide, but this is the typical behaviour; you can see it with any base model.
+This is why we need stage 2.">
+  <div class="kicker">Stage 1 · result</div>
+  <h2>A base model continues documents; it does not answer</h2>
+  <div class="grid2">
+    <div class="card chat"><div class="u">Prompt</div><div class="m">What is the capital of France?</div></div>
+    <div class="card chat"><div class="u">A typical base-model continuation</div><div class="m">What is the capital of Germany?
+What is the capital of Spain?
+Quiz 3: European capitals (answers on page 2)</div></div>
+  </div>
+  <p class="muted small" style="margin-top:16px">Illustrative output written for this slide; base models commonly behave this way.</p>
+  <p class="key step" style="margin-top:24px">Most likely continuation ≠ helpful answer. Turning a document-continuer into an assistant is the job of stage 2.</p>
+  <div class="foot"><span>Lab 1 · pretraining</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="The pull of the familiar" data-min="33" data-notes="This is THE mechanism slide for today. Say it slowly.
+Two forces act on every next token: (1) what the prompt actually says, (2) what is usually said after text that looks like this.
+Usually they agree, and the prior helps (that's why LLMs are fluent).
+When the prompt looks almost exactly like a very familiar text but differs in one small detail, the two forces disagree. The more familiar the text, the stronger the pull of the usual continuation.
+In our demo: the more copies of the proverb, the more 'worm' won.
+Caveat to say aloud: this is a contributing cause, not the only cause, and bigger models resist it better. But it is a real and documented pattern.">
+  <div class="kicker">The fingerprint of stage 1</div>
+  <h2>The pull of the familiar</h2>
+  <div class="grid2">
+    <div class="card"><h3>Force 1 · the prompt</h3><p>What this particular input actually says.</p></div>
+    <div class="card"><h3>Force 2 · the prior</h3><p>What usually follows text that <i>looks like this</i>, learned from frequency.</p></div>
+  </div>
+  <ul style="margin-top:30px">
+    <li class="step">Usually they agree, and the prior helps: it is why LLMs are fluent.</li>
+    <li class="step">They disagree when an input <b>looks like a very familiar text</b> but differs in one detail.</li>
+    <li class="step">The more familiar the original, the stronger the pull towards its usual continuation.</li>
+  </ul>
+  <p class="step muted small">A contributing cause, not the only one; larger models resist it better, but the pattern is documented (McCoy et al. 2024).</p>
+  <div class="foot"><span>Lab 1 · pretraining</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="Pair talk" data-min="37" data-notes="2-3 minutes in pairs, then collect 3-4 answers.
+Good answers: boilerplate code where the API changed; a standard contract clause with one changed number; a well-known recipe with a changed quantity; a textbook proof where one assumption differs; a famous dataset name with a different split.
+Don't steer them towards puzzles or quotes; let them find everyday cases.">
+  <div class="kicker">Pair talk · 3 minutes</div>
+  <h2>Where would the pull of the familiar hurt you?</h2>
+  <p>Think of your own use of AI assistants: study, coding, writing.</p>
+  <p>Find <b>one situation</b> where the input looks very much like something common, but one detail is different and matters.</p>
+  <p class="step note" style="margin-top:30px">Examples others found: code using a library whose API changed; a standard form with one non-standard number; a textbook derivation with one assumption dropped.</p>
+  <div class="foot"><span>Lab 1 · pretraining</span><span class="num"></span></div>
+</section>
+
+<!-- ============================== PART 2: SFT ============================== -->
+<section class="slide center section" data-title="Part 2" data-min="42" data-notes="Section break. 'Now we turn the document-continuer into an assistant.'">
+  <div class="kicker">Part 2</div>
+  <h1>Supervised fine-tuning</h1>
+  <p>From document-continuer to assistant.</p>
+</section>
+
+<section class="slide" data-title="SFT in one slide" data-min="43" data-notes="SFT = same loss as pretraining, different data: example conversations, written by people or generated and filtered.
+Scale is tiny compared with pretraining: millions of conversations vs trillions of tokens.
+What it teaches: the format of a conversation, when to stop, how to follow an instruction, tone, when to refuse.">
+  <div class="kicker">Stage 2 · SFT</div>
+  <h2>Same objective, different data</h2>
+  <div class="grid2">
+    <div>
+      <ul>
+        <li>Data: <b>example conversations</b>, an instruction and a good response</li>
+        <li>Written by people, or generated by models and filtered</li>
+        <li>Loss: the same next-token loss, but only on the <b>response</b></li>
+        <li>Scale: millions of conversations, a few billion tokens; tiny next to pretraining</li>
+      </ul>
+    </div>
+    <div class="card"><h3>What it teaches</h3><ul><li>The shape of a conversation</li><li>Answer, don't continue</li><li>Follow the instruction's format</li><li>Tone, length, when to stop</li><li>When to decline</li></ul></div>
+  </div>
+  <div class="foot"><span>Lab 1 · SFT</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="Chat template and loss mask" data-min="46" data-notes="LIVE: click 'Show the loss mask'.
+A conversation is flattened into ONE token sequence with special tokens marking who speaks. Each model family has its own template; using the wrong one at inference is a classic bug.
+Masked view: grey tokens are context (the model reads them but is not trained to produce them); orange tokens are where the loss is computed. So the model learns to WRITE assistant turns, not user turns.
+Question to the room: what would happen if we also trained on the user turns? (The model would also learn to imitate users; it wastes capacity and can make it continue the dialogue by itself.)">
+  <div class="kicker">Stage 2 · how a conversation becomes training data</div>
+  <h2>Chat template and loss mask</h2>
+  <div id="tmpl" class="toks" aria-label="A conversation as tokens"></div>
+  <div class="legend"><span><i style="background:#e3e6ea"></i>special tokens</span><span><i style="background:#eef0f3"></i>context (read, not trained)</span><span><i style="background:#fbeedd;border:1px solid #b5651d"></i>trained: loss computed here</span></div>
+  <p style="margin-top:28px"><button id="mask-btn" aria-pressed="false">Show the loss mask</button></p>
+  <p class="muted small">Token boundaries simplified for the slide. Each model family has its own special tokens; a mismatched template at inference is a classic bug.</p>
+  <div class="foot"><span>Lab 1 · SFT</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="What SFT data looks like" data-min="50" data-notes="Three small examples of SFT conversations. Point out the variety: tasks, languages, formats.
+The third one is about declining: SFT is also where a model first learns what to refuse.
+Ask: which kind of example would you need MOST of to make a good assistant for Italian university students?">
+  <div class="kicker">Stage 2 · data</div>
+  <h2>What SFT examples look like</h2>
+  <div class="grid3">
+    <div class="card chat"><div class="u">Maths, English</div><div class="m">User: Solve 3x + 5 = 20.
+
+Assistant: Subtract 5: 3x = 15. Divide by 3: x = 5.</div></div>
+    <div class="card chat"><div class="u">Translation, Italian</div><div class="m">User: Traduci in inglese: "Il seminario è spostato a giovedì."
+
+Assistant: "The seminar has been moved to Thursday."</div></div>
+    <div class="card chat"><div class="u">Declining</div><div class="m">User: Give me the home address of my professor.
+
+Assistant: I can't help find someone's private address. The department page lists office contacts.</div></div>
+  </div>
+  <p class="muted small" style="margin-top:20px">Examples written for this slide.</p>
+  <div class="foot"><span>Lab 1 · SFT</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="Villanova2: an SFT mixture" data-min="53" data-notes="Personal example. I led the SFT data mixture and the SFT training for Villanova2 (and the post-training evaluation framework); DPO and GRPO were mainly others' work, I helped.
+Numbers are from the public model cards.
+The interesting part is the decisions behind the number: how much maths vs chat vs code; how much per language; how to avoid one huge source dominating; how to make sure no benchmark questions leak into training (decontamination); how to check after training that nothing got worse.
+Tell one concrete story from the mixture work here (your choice).">
+  <div class="kicker">A real example · Villanova2</div>
+  <h2>Building an SFT mixture</h2>
+  <div class="grid3" style="margin-bottom:34px">
+    <div class="card"><div class="big-num">3,684,688</div><div class="big-lbl">conversations in the SFT mixture</div></div>
+    <div class="card"><div class="big-num">10.87 B</div><div class="big-lbl">tokens of SFT data</div></div>
+    <div class="card"><div class="big-num">32 B200</div><div class="big-lbl">GPUs for the SFT run</div></div>
+  </div>
+  <h3>The decisions behind the numbers</h3>
+  <ul>
+    <li>How much maths, code, chat, translation, safety?</li>
+    <li>How much per language, so that smaller languages are not drowned out?</li>
+    <li>Decontamination: no benchmark questions inside the training data</li>
+  </ul>
+  <div class="foot"><span>Lab 1 · SFT · numbers from the public Villanova2 model cards (2.4B dense and 15.5B MoE)</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="Exercise: your mixture" data-min="58" data-notes="Quick whole-room exercise (3 min). They shout out shares; you write on the board.
+No right answer. Push back on extremes: 'all maths' gives a model that answers every chat with equations; 'no safety data' gives a model that complies with everything.
+Bridge: whatever you choose, SFT data is small compared with pretraining. Which leads to the next slide.">
+  <div class="kicker">Whole-room exercise · 3 minutes</div>
+  <h2>You have 10 B tokens of SFT budget. How do you split it?</h2>
+  <div class="grid2">
+    <div class="card"><ul><li>General chat and instructions</li><li>Maths and reasoning</li><li>Code</li><li>Translation and multilingual</li><li>Safety and declining</li><li>Long structured outputs (JSON, tables)</li></ul></div>
+    <div><p>Shout out a share for each.</p><p class="step">What goes wrong if one category is <b>0%</b>?</p><p class="step">What goes wrong if one category is <b>80%</b>?</p></div>
+  </div>
+  <div class="foot"><span>Lab 1 · SFT</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="What SFT changes, what it does not" data-min="61" data-notes="Key conceptual slide for Part 2.
+SFT changes BEHAVIOUR (format, style, following instructions) quickly with little data. LIMA showed that ~1,000 well-chosen examples already give a usable assistant: the 'superficial alignment hypothesis' (a hypothesis, debated, but useful).
+Most knowledge, and most of the statistical priors, come from pretraining: SFT data is a tiny fraction of what the model has seen.
+So the pull of the familiar from Part 1 survives SFT. The assistant is still a next-token predictor underneath; SFT only taught it a new kind of document: the helpful answer.">
+  <div class="kicker">Stage 2 · limits</div>
+  <h2>What SFT changes, and what it does not</h2>
+  <div class="grid2">
+    <div class="card"><h3>Changes quickly</h3><ul><li>Format and turn-taking</li><li>Style, tone, length</li><li>Following instructions</li><li>Declining some requests</li></ul></div>
+    <div class="card"><h3>Mostly inherited from pretraining</h3><ul><li>Knowledge of the world</li><li>Fluency in each language</li><li>The frequency-shaped priors from Part 1</li></ul></div>
+  </div>
+  <p class="key" style="margin-top:30px">An assistant is still a next-token predictor underneath. SFT taught it a new kind of document, the helpful answer, so <b>the pull of the familiar survives SFT</b>.</p>
+  <div class="foot"><span>Lab 1 · SFT · see Zhou et al. 2023 (LIMA), “superficial alignment hypothesis”</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="How do we know SFT worked?" data-min="65" data-notes="Short: evaluation. I led the post-training evaluation framework for Villanova2.
+Three layers: benchmarks (many, in several languages), held-out conversations judged by people or by a judge model, and regression checks (nothing that worked before got worse, e.g. a language or safety).
+Public number from the 15B-A3B model card: average 73.82 over 85 benchmarks; M-ALERT safety 99.4.
+Teaching point: a single benchmark number hides a lot; look at where it fails.">
+  <div class="kicker">Stage 2 · evaluation</div>
+  <h2>How do we know SFT worked?</h2>
+  <div class="grid3">
+    <div class="card"><h3>Benchmarks</h3><p>Many tasks, several languages, each with a known answer.</p></div>
+    <div class="card"><h3>Judged conversations</h3><p>Held-out prompts, scored by people or by a judge model.</p></div>
+    <div class="card"><h3>Regression checks</h3><p>Nothing that worked before got worse: languages, safety, maths.</p></div>
+  </div>
+  <p style="margin-top:34px">Villanova2-15B-A3B model card: <b>73.82</b> average over <b>85</b> benchmarks.</p>
+  <p class="note">An average hides a lot. The interesting question is always: <b>where does it fail, and why?</b></p>
+  <div class="foot"><span>Lab 1 · SFT · evaluation</span><span class="num"></span></div>
+</section>
+
+<!-- ============================== PART 3: EXERCISE ============================== -->
+<section class="slide center section" data-title="Part 3" data-min="68" data-notes="Section break for the exercise.">
+  <div class="kicker">Part 3</div>
+  <h1>Design a probe</h1>
+  <p>Use the mechanism to predict, then check.</p>
+</section>
+
+<section class="slide" data-title="Pair exercise" data-min="69" data-notes="15 minutes in pairs.
+They write TWO prompts that differ in ONE thing. Their prediction: given pretraining, the model should do well on one and badly on the other.
+Then they try both on whatever assistant they have, several times each (answers vary!).
+At ~80 min: 2-3 pairs report. Was the prediction right? If not, why might a large model resist?
+Nothing is collected: this is for learning only.">
+  <div class="kicker">Pair exercise · 15 minutes</div>
+  <h2>Design a probe</h2>
+  <ol style="font-size:30px;line-height:1.5;padding-left:1.2em">
+    <li>Write <b>two prompts that differ in exactly one thing</b>.</li>
+    <li>Predict: given pretraining, which one should the model get wrong, and <b>why</b>? Write one line.</li>
+    <li>Try both on an assistant you use, <b>3 times each</b> (answers vary).</li>
+    <li>Was your prediction right? If not, what might the model have learned that you did not expect?</li>
+  </ol>
+  <p class="note" style="margin-top:26px">Rule: the two prompts should be equally hard for a person. Only the feature you chose should differ.</p>
+  <div class="foot"><span>Lab 1 · exercise · nothing is collected</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="Take-aways" data-min="84" data-notes="Summarise in three lines. Then the preview: next lab is preference training and RL, which add their own fingerprints.">
+  <div class="kicker">Summary</div>
+  <h2>Three things to keep</h2>
+  <ol style="font-size:34px;line-height:1.5;padding-left:1.2em">
+    <li><b>Pretraining</b> learns next-token probabilities, and those probabilities carry the <b>frequencies</b> of the training data.</li>
+    <li><b>SFT</b> uses the same objective on example conversations: it changes behaviour fast, but knowledge and priors mostly come from pretraining.</li>
+    <li>So expect <b>the pull of the familiar</b>: when an input looks like a famous text but differs in a detail, check that detail.</li>
+  </ol>
+  <div class="foot"><span>Lab 1 · summary</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="Next lab and reading" data-min="87" data-notes="Next lab: how a model learns which of two answers is 'better', and how rewards for checkable answers work. Each adds its own fingerprint.
+Reading is optional.">
+  <div class="kicker">Next time</div>
+  <h2>Lab 2: preference training and RL</h2>
+  <p>How does a model learn which of two answers is <i>better</i>? And what happens when only checkable answers are rewarded?</p>
+  <h3 style="margin-top:34px">Optional reading</h3>
+  <ul class="refs">
+    <li>Brown et al. (2020). Language models are few-shot learners. arXiv:2005.14165</li>
+    <li>Ouyang et al. (2022). Training language models to follow instructions with human feedback. arXiv:2203.02155</li>
+    <li>Zhou et al. (2023). LIMA: Less is more for alignment. arXiv:2305.11206</li>
+    <li>McCoy et al. (2024). Embers of autoregression. PNAS; arXiv:2309.13638</li>
+    <li>Villanova2 model cards, VillanovaAI on Hugging Face; Multi-SFT, arXiv:2610.22086</li>
+  </ul>
+  <div class="foot"><span>Lab 1 · pretraining and SFT</span><span class="num"></span></div>
+</section>
+
+</div></div>
+<div id="hint">→ / ← move · F full screen · P presenter window</div>
+
+<div id="pv">
+  <div>
+    <div class="now" id="pv-now"></div>
+    <h1 id="pv-title"></h1>
+    <div class="notes" id="pv-notes"></div>
+  </div>
+  <div class="side">
+    <div class="clock" id="pv-clock">00:00</div>
+    <div class="now" id="pv-plan"></div>
+    <p style="margin-top:18px"><button id="pv-prev">← Back</button><button id="pv-next">Next →</button><button id="pv-reset">Reset timer</button></p>
+    <div class="next" id="pv-next-t"></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const slides=[...document.querySelectorAll('.slide')];
+  const presenter=new URLSearchParams(location.search).has('presenter');
+  const chan=('BroadcastChannel' in window)?new BroadcastChannel('lpt-lab1'):null;
+  let cur=0;
+  slides.forEach((s,i)=>{const n=s.querySelector('.num'); if(n) n.textContent=(i+1)+' / '+slides.length;});
+
+  function fit(){const d=document.getElementById('deck');const k=Math.min(innerWidth/1600,innerHeight/900);d.style.transform='scale('+k+')';}
+  addEventListener('resize',fit); fit();
+
+  function steps(s){return [...s.querySelectorAll('.step')];}
+  function show(i,stepMode,silent){
+    i=Math.max(0,Math.min(slides.length-1,i));
+    slides.forEach((s,j)=>s.classList.toggle('active',j===i));
+    const st=steps(slides[i]);
+    st.forEach(e=>e.classList.toggle('shown',stepMode==='all'));
+    cur=i; history.replaceState(null,'','#'+(i+1)+(presenter?'':''));
+    if(presenter) renderPresenter();
+    if(chan&&!silent) chan.postMessage({i,mode:stepMode||'none',shown:shownCount()});
+  }
+  function shownCount(){return steps(slides[cur]).filter(e=>e.classList.contains('shown')).length;}
+  function setShown(n){steps(slides[cur]).forEach((e,k)=>e.classList.toggle('shown',k<n));}
+  function next(){
+    const hidden=steps(slides[cur]).filter(e=>!e.classList.contains('shown'));
+    if(hidden.length){hidden[0].classList.add('shown'); if(chan) chan.postMessage({i:cur,mode:'set',shown:shownCount()});}
+    else show(cur+1);
+  }
+  function prev(){
+    const shown=steps(slides[cur]).filter(e=>e.classList.contains('shown'));
+    if(shown.length){shown[shown.length-1].classList.remove('shown'); if(chan) chan.postMessage({i:cur,mode:'set',shown:shownCount()});}
+    else show(cur-1,'all');
+  }
+  if(chan) chan.onmessage=e=>{const m=e.data; if(m.i!==cur) show(m.i,null,true); setShown(m.shown); if(presenter) renderPresenter();};
+
+  addEventListener('keydown',e=>{
+    if(e.target.tagName==='INPUT') return;
+    if(['ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();next();}
+    else if(['ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();prev();}
+    else if(e.key==='Home') show(0); else if(e.key==='End') show(slides.length-1,'all');
+    else if(e.key==='f'||e.key==='F'){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();}
+    else if(e.key==='p'||e.key==='P'){window.open(location.pathname+'?presenter#'+(cur+1),'lpt-presenter','width=1100,height=750');}
+  });
+
+  // presenter window
+  let t0=Date.now();
+  function renderPresenter(){
+    const s=slides[cur], nx=slides[cur+1];
+    document.getElementById('pv-now').textContent='Slide '+(cur+1)+' / '+slides.length+(steps(s).length?'  ·  steps shown '+shownCount()+'/'+steps(s).length:'');
+    document.getElementById('pv-title').textContent=s.dataset.title||'';
+    document.getElementById('pv-notes').textContent=s.dataset.notes||'';
+    document.getElementById('pv-plan').textContent='Planned start: minute '+(s.dataset.min||'?')+' of 90';
+    document.getElementById('pv-next-t').textContent=nx?'Next: '+(nx.dataset.title||''):'End of deck';
+  }
+  if(presenter){
+    document.body.classList.add('presenter');
+    document.getElementById('pv-prev').onclick=prev; document.getElementById('pv-next').onclick=next;
+    document.getElementById('pv-reset').onclick=()=>{t0=Date.now();};
+    setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000);document.getElementById('pv-clock').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');},500);
+  }
+
+  // ---------- demo: counting language model (4-gram with simple backoff) ----------
+  const BASE=[
+    'the cat catches the mouse in the kitchen','the cat catches the mouse every night','the young cat catches the ball',
+    'the goalkeeper catches the ball with both hands','the boy catches the ball in the park','the dog catches the ball and runs back',
+    'the net catches the fish near the shore','the old fisherman catches the fish at dawn','the fisherman catches the fish and sells it',
+    'the trap catches the mouse behind the door','the girl catches the bus to school','my sister catches the train at seven',
+    'the early train leaves at six','the early bird sings before sunrise','the bird sings in the garden','the bird builds a nest in the tree',
+    'the farmer feeds the hens in the morning','the student catches the last bus home','the teacher catches the mistake in the proof',
+    'the editor catches the error before printing','the camera catches the light at dawn','the wind catches the sail and the boat moves',
+    'the cat sleeps in the sun','the dog sleeps by the door','the fisherman mends the net in the evening',
+    'the goalkeeper saves the penalty','the mouse runs under the table','the ball rolls into the street',
+    'a bird catches the wind and glides','the little bird catches the fly in the air','the hungry bird catches the insect on the leaf','the spider catches the fly in its web','the frog catches the fly with its tongue',
+  ];
+  const PROVERB='the early bird catches the worm';
+  const tok=s=>s.toLowerCase().replace(/[^a-zàèéìòù' ]/g,' ').split(/\s+/).filter(Boolean);
+  let model=null;
+  function train(copies){
+    const sents=BASE.concat(Array(copies).fill(PROVERB));
+    const m=new Map();
+    for(const s of sents){
+      const w=['<s>'].concat(tok(s),['</s>']);
+      for(let i=1;i<w.length;i++) for(let n=0;n<=3;n++){
+        if(i-n<0) break;
+        const ctx=w.slice(i-n,i).join(' ');
+        if(!m.has(ctx)) m.set(ctx,new Map());
+        const c=m.get(ctx); c.set(w[i],(c.get(w[i])||0)+1);
+      }
+    }
+    return {m,size:sents.length};
+  }
+  function dist(words){
+    const w=['<s>'].concat(words);
+    for(let n=Math.min(3,w.length);n>=0;n--){
+      const ctx=w.slice(w.length-n).join(' ');
+      if(model.m.has(ctx)){const c=model.m.get(ctx);const tot=[...c.values()].reduce((a,b)=>a+b,0);
+        return {ctx,n,tot,items:[...c.entries()].map(([k,v])=>({w:k,p:v/tot,c:v})).sort((a,b)=>b.p-a.p)};}
+    }
+  }
+  const $=id=>document.getElementById(id);
+  function render(){
+    if(!$('ng-prefix')) return;
+    const copies=+$('ng-copies').value; $('ng-copies-v').textContent=copies;
+    model=train(copies); $('ng-size').textContent=model.size;
+    const words=tok($('ng-prefix').value);
+    const d=dist(words);
+    const ctxTxt=d.n===0?'(no matching words: overall word frequencies)':'“'+d.ctx.replace('<s>','[start]')+'”';
+    $('ng-ctx').innerHTML='Context used: <b>'+ctxTxt+'</b>, seen '+d.tot+' times. Next word:';
+    $('ng-bars').innerHTML=d.items.slice(0,7).map(x=>'<div class="bar"><span class="w">'+(x.w==='</s>'?'[end]':x.w)+'</span><span class="track"><span class="fill" style="display:block;width:'+(x.p*100).toFixed(1)+'%"></span></span><span class="pct">'+(x.p*100).toFixed(0)+'%</span></div>').join('');
+  }
+  function sample(){
+    const out=tok($('ng-prefix').value);
+    for(let k=0;k<14;k++){const d=dist(out);let r=Math.random(),pick=d.items[0].w;
+      for(const x of d.items){r-=x.p;if(r<=0){pick=x.w;break;}}
+      if(pick==='</s>') break; out.push(pick);}
+    $('ng-out').textContent=out.join(' ');
+  }
+  if($('ng-prefix')){$('ng-prefix').addEventListener('input',render);$('ng-copies').addEventListener('input',render);$('ng-sample').addEventListener('click',sample);render();}
+
+  // ---------- demo: chat template and loss mask ----------
+  const T=[['<|user|>','sp'],['Translate','ctx'],['to','ctx'],['English',' ctx'],[':','ctx'],['"Il','ctx'],['seminario','ctx'],['è','ctx'],['spostato','ctx'],['a','ctx'],['giovedì."','ctx'],['<|end|>','sp'],
+           ['<|assistant|>','sp'],['"The','ans'],['seminar','ans'],['has','ans'],['been','ans'],['moved','ans'],['to','ans'],['Thursday."','ans'],['<|end|>','sp ans']];
+  const box=$('tmpl'); if(box){box.innerHTML=T.map(([t,c])=>'<span class="tok '+c+'">'+t.replace(/</g,'&lt;')+'</span>').join('');
+    $('mask-btn').addEventListener('click',e=>{const on=box.classList.toggle('masked');e.target.setAttribute('aria-pressed',on);e.target.textContent=on?'Hide the loss mask':'Show the loss mask';});}
+
+  setTimeout(()=>{const h=document.getElementById("hint");if(h)h.style.opacity=0;},5000);
+  const start=parseInt(location.hash.slice(1))||1; show(start-1,presenter?'none':'none');
+})();
+</script>
+</body>
+</html>
