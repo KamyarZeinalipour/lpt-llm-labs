@@ -7,6 +7,8 @@ Two labs for the MSc course *Language Processing Technologies* (University of Si
 | 1 | Pretraining and supervised fine-tuning (SFT) | [lab1-pretraining-sft/slides.html](lab1-pretraining-sft/slides.html) |
 | 2 | Preference training and RL with verifiable rewards | coming |
 
+Online: https://kamyarzeinalipour.github.io/lpt-llm-labs/
+
 ## Presenting
 
 The slides are one self-contained HTML file with no external downloads, so they work offline.
