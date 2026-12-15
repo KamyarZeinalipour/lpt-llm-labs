@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lab 2 · How an LLM is made: preference training and RL</title>
+<style>
+:root{
+  --ink:#1b1f24; --muted:#5b6470; --line:#d9dde3; --paper:#fbfaf7; --card:#ffffff;
+  --accent:#1f4e8c; --accent-soft:#e6eef8; --warm:#b5651d; --warm-soft:#fbeedd; --good:#2e7d4f;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#20242a;font-family:var(--sans);color:var(--ink)}
+#stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#deck{width:1600px;height:900px;position:relative;transform-origin:center center}
+.slide{position:absolute;inset:0;background:var(--paper);padding:72px 96px 70px;display:none;flex-direction:column}
+.slide.active{display:flex}
+.slide h1{font-size:64px;line-height:1.08;margin:0 0 24px;letter-spacing:-.5px}
+.slide h2{font-size:52px;line-height:1.12;margin:0 0 32px;letter-spacing:-.3px}
+.slide h3{font-size:30px;margin:0 0 12px;color:var(--accent)}
+.slide p,.slide li{font-size:32px;line-height:1.42}
+.slide ul{margin:0;padding-left:1.1em}
+.slide li{margin:0 0 14px}
+.kicker{font-size:22px;font-weight:600;text-transform:uppercase;letter-spacing:2px;color:var(--accent);margin-bottom:14px}
+.muted{color:var(--muted)}
+.small{font-size:22px!important}
+.foot{position:absolute;left:96px;right:96px;bottom:26px;display:flex;justify-content:space-between;font-size:18px;color:var(--muted)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:start}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:32px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:26px 30px}
+.card p,.card li{font-size:28px}
+.note{border-left:6px solid var(--warm);background:var(--warm-soft);padding:18px 24px;border-radius:0 10px 10px 0;font-size:26px;line-height:1.4}
+.key{border-left:6px solid var(--accent);background:var(--accent-soft);padding:18px 24px;border-radius:0 10px 10px 0;font-size:28px;line-height:1.4}
+code,.mono{font-family:var(--mono)}
+.formula{font-family:"Cambria Math","STIX Two Math",Georgia,serif;font-size:40px;text-align:center;padding:22px;background:var(--card);border:1px solid var(--line);border-radius:14px;margin:8px 0 28px}
+.step{visibility:hidden}
+.step.shown{visibility:visible}
+.center{align-items:center;justify-content:center;text-align:center}
+.section{background:var(--accent);color:#fff}
+.section h1{font-size:80px}
+.section .kicker{color:#cfe0f5}
+.section p{color:#e8f0fa}
+/* pipeline */
+.pipe{display:flex;align-items:stretch;gap:0;margin:26px 0 36px}
+.stage{flex:1;border:2px solid var(--line);background:var(--card);border-radius:14px;padding:20px 22px;position:relative}
+.stage b{display:block;font-size:28px;margin-bottom:6px}
+.stage span{font-size:23px;color:var(--muted);line-height:1.35;display:block}
+.stage.on{border-color:var(--accent);background:var(--accent-soft)}
+.stage .tag{position:absolute;top:-16px;left:18px;background:var(--accent);color:#fff;font-size:16px;font-weight:700;padding:3px 10px;border-radius:20px;letter-spacing:1px}
+.stage .tag.later{background:#8a929c}
+.arrow{width:46px;display:flex;align-items:center;justify-content:center;font-size:34px;color:var(--muted)}
+/* guess game */
+.guess{display:grid;grid-template-columns:1fr auto;gap:10px 30px;align-items:baseline}
+.guess .q{font-size:34px}
+.guess .a{font-size:34px;font-weight:700;color:var(--accent)}
+/* demo */
+.demo{display:grid;grid-template-columns:560px 1fr;gap:40px;flex:1;min-height:0}
+.ctl label{display:block;font-size:22px;color:var(--muted);margin:18px 0 6px}
+.ctl input[type=text]{width:100%;font-size:28px;padding:10px 14px;border:2px solid var(--line);border-radius:10px;font-family:var(--mono)}
+.ctl input[type=range]{width:100%}
+.ctl .val{font-size:26px;font-weight:700}
+button{font:inherit;font-size:22px;padding:10px 18px;border-radius:10px;border:2px solid var(--accent);background:#fff;color:var(--accent);cursor:pointer}
+button:hover{background:var(--accent-soft)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--warm);outline-offset:2px}
+.bars{display:flex;flex-direction:column;gap:12px}
+.bar{display:grid;grid-template-columns:190px 1fr 110px;align-items:center;gap:14px;font-size:26px}
+.bar .w{font-family:var(--mono)}
+.bar .track{height:34px;background:#eef0f3;border-radius:6px;overflow:hidden}
+.bar .fill{height:100%;background:var(--accent);transition:width .25s}
+.bar .pct{text-align:right;font-variant-numeric:tabular-nums}
+.ctxinfo{font-size:22px;color:var(--muted);margin-bottom:16px;min-height:30px}
+.sample{font-family:var(--mono);font-size:24px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 18px;min-height:64px;margin-top:14px}
+/* chat template */
+.toks{display:flex;flex-wrap:wrap;gap:8px;font-family:var(--mono);font-size:24px;line-height:1}
+.tok{padding:9px 10px;border-radius:7px;background:#eef0f3;border:1px solid transparent;transition:all .2s}
+.tok.sp{background:#e3e6ea;color:#59616b;font-weight:700}
+.masked .tok.ans{background:var(--warm-soft);border-color:var(--warm);color:#7a3f0c}
+.masked .tok.ctx{opacity:.45}
+.legend{display:flex;gap:28px;font-size:22px;color:var(--muted);margin-top:22px}
+.legend i{display:inline-block;width:22px;height:22px;border-radius:5px;vertical-align:-4px;margin-right:8px}
+/* compare */
+.chat{font-size:24px;line-height:1.45}
+.chat .u{font-weight:700;margin-bottom:8px}
+.chat .m{font-family:var(--mono);font-size:22px;background:#f3f4f6;border-radius:10px;padding:14px 16px;white-space:pre-wrap}
+.big-num{font-size:56px;font-weight:800;color:var(--accent);line-height:1.05}
+.big-lbl{font-size:22px;color:var(--muted);margin-top:6px}
+.refs li{font-size:22px;margin-bottom:12px}
+.qr svg{width:320px;height:320px;display:block;margin:0 auto;background:#fff;padding:6px;border-radius:10px}
+/* nav hint */
+#hint{position:fixed;right:14px;top:10px;font-size:13px;color:#9aa3ad;font-family:var(--sans);transition:opacity 1s}
+/* presenter */
+body.presenter{background:#14171b;color:#e9ecef}
+body.presenter #stage,body.presenter #hint{display:none}
+#pv{display:none}
+body.presenter #pv{display:grid;grid-template-columns:1.4fr 1fr;gap:24px;padding:24px;height:100%}
+#pv .now{font-size:20px;color:#9aa3ad}
+#pv h1{font-size:34px;margin:6px 0 18px}
+#pv .notes{font-size:26px;line-height:1.5;white-space:pre-wrap;overflow:auto;max-height:78vh}
+#pv .side{border-left:1px solid #2c3137;padding-left:24px}
+#pv .clock{font-size:64px;font-variant-numeric:tabular-nums;font-weight:700}
+#pv .next{font-size:22px;color:#c4cbd2;margin-top:20px}
+#pv button{border-color:#7fa7d9;color:#cfe0f5;background:transparent;margin-right:8px}
+@media print{
+  @page{size:1600px 900px;margin:0}
+  html,body{background:#fff}
+  #stage{position:static;display:block}
+  #deck{transform:none!important;width:1600px;height:auto}
+  .slide{display:flex!important;position:relative;width:1600px;height:900px;page-break-after:always}
+  .step{visibility:visible}
+  #hint{display:none}
+}
+</style>
+</head>
+<body>
+<div id="stage"><div id="deck">
+
+<!-- ============================== OPENING ============================== -->
+<section class="slide center section" data-title="Title" data-min="0" data-notes="Welcome back. Last time: pretraining and SFT, and the pull of the familiar.
+Today: the last two stages, preference training and RL with checkable rewards. Each leaves its own fingerprint.
+At the end: what happened to the traps you wrote in Lab 1.">
+  <div class="kicker">Language Processing Technologies · Lab 2</div>
+  <h1>How an LLM is made<br>Part 2: preference training and RL</h1>
+  <p style="margin-top:28px">Kamyar Zeinalipour · University of Siena</p>
+</section>
+
+<section class="slide" data-title="Before we start: two traps" data-min="1" data-notes="SAME AS LAB 1, BEFORE ANY TEACHING. Do not show the results of the Lab 1 traps yet: they come at the end.
+1) Consent form again (2 copies each): it covers today's sheets. Same personal code as last time.
+2) QR C, same code, two traps. Do NOT test them. ~7 min. Paper Sheet C as backup.
+3) Don't give hints about what makes a good trap.">
+  <div class="kicker">Before we start · 10 minutes</div>
+  <h2>Two traps for an AI assistant</h2>
+  <div style="display:grid;grid-template-columns:1fr 330px;gap:56px;align-items:start">
+    <div>
+      <ol style="font-size:32px;line-height:1.5;padding-left:1.2em;margin:0">
+        <li>Consent form for today: same <b>code</b> as last time (e.g. <span class="mono">MA07</span>).</li>
+        <li>Open the form on your phone or laptop and enter that code.</li>
+        <li>Write <b>two new prompts</b> you think an AI assistant will answer <b>wrongly</b>, with the correct answer and why.</li>
+      </ol>
+      <p class="note" style="margin-top:30px"><b>Do not test them</b> in ChatGPT or any assistant. Not graded. No personal information in prompts.</p>
+    </div>
+    <div style="text-align:center">
+      <div class="qr"><svg role="img" aria-label="QR code for form C" version="1.1" viewBox="0 0 41 41" xmlns="http://www.w3.org/2000/svg"><path d="M2,2H3V3H2zM3,2H4V3H3zM4,2H5V3H4zM5,2H6V3H5zM6,2H7V3H6zM7,2H8V3H7zM8,2H9V3H8zM12,2H13V3H12zM14,2H15V3H14zM16,2H17V3H16zM18,2H19V3H18zM24,2H25V3H24zM25,2H26V3H25zM26,2H27V3H26zM32,2H33V3H32zM33,2H34V3H33zM34,2H35V3H34zM35,2H36V3H35zM36,2H37V3H36zM37,2H38V3H37zM38,2H39V3H38zM2,3H3V4H2zM8,3H9V4H8zM12,3H13V4H12zM13,3H14V4H13zM15,3H16V4H15zM16,3H17V4H16zM17,3H18V4H17zM18,3H19V4H18zM22,3H23V4H22zM24,3H25V4H24zM26,3H27V4H26zM29,3H30V4H29zM30,3H31V4H30zM32,3H33V4H32zM38,3H39V4H38zM2,4H3V5H2zM4,4H5V5H4zM5,4H6V5H5zM6,4H7V5H6zM8,4H9V5H8zM10,4H11V5H10zM15,4H16V5H15zM16,4H17V5H16zM17,4H18V5H17zM18,4H19V5H18zM23,4H24V5H23zM25,4H26V5H25zM26,4H27V5H26zM28,4H29V5H28zM29,4H30V5H29zM30,4H31V5H30zM32,4H33V5H32zM34,4H35V5H34zM35,4H36V5H35zM36,4H37V5H36zM38,4H39V5H38zM2,5H3V6H2zM4,5H5V6H4zM5,5H6V6H5zM6,5H7V6H6zM8,5H9V6H8zM10,5H11V6H10zM11,5H12V6H11zM12,5H13V6H12zM14,5H15V6H14zM15,5H16V6H15zM16,5H17V6H16zM19,5H20V6H19zM22,5H23V6H22zM24,5H25V6H24zM26,5H27V6H26zM27,5H28V6H27zM28,5H29V6H28zM29,5H30V6H29zM32,5H33V6H32zM34,5H35V6H34zM35,5H36V6H35zM36,5H37V6H36zM38,5H39V6H38zM2,6H3V7H2zM4,6H5V7H4zM5,6H6V7H5zM6,6H7V7H6zM8,6H9V7H8zM10,6H11V7H10zM14,6H15V7H14zM15,6H16V7H15zM16,6H17V7H16zM18,6H19V7H18zM19,6H20V7H19zM20,6H21V7H20zM21,6H22V7H21zM22,6H23V7H22zM23,6H24V7H23zM25,6H26V7H25zM27,6H28V7H27zM30,6H31V7H30zM32,6H33V7H32zM34,6H35V7H34zM35,6H36V7H35zM36,6H37V7H36zM38,6H39V7H38zM2,7H3V8H2zM8,7H9V8H8zM10,7H11V8H10zM11,7H12V8H11zM18,7H19V8H18zM19,7H20V8H19zM27,7H28V8H27zM28,7H29V8H28zM29,7H30V8H29zM30,7H31V8H30zM32,7H33V8H32zM38,7H39V8H38zM2,8H3V9H2zM3,8H4V9H3zM4,8H5V9H4zM5,8H6V9H5zM6,8H7V9H6zM7,8H8V9H7zM8,8H9V9H8zM10,8H11V9H10zM12,8H13V9H12zM14,8H15V9H14zM16,8H17V9H16zM18,8H19V9H18zM20,8H21V9H20zM22,8H23V9H22zM24,8H25V9H24zM26,8H27V9H26zM28,8H29V9H28zM30,8H31V9H30zM32,8H33V9H32zM33,8H34V9H33zM34,8H35V9H34zM35,8H36V9H35zM36,8H37V9H36zM37,8H38V9H37zM38,8H39V9H38zM10,9H11V10H10zM11,9H12V10H11zM12,9H13V10H12zM14,9H15V10H14zM16,9H17V10H16zM18,9H19V10H18zM19,9H20V10H19zM20,9H21V10H20zM21,9H22V10H21zM22,9H23V10H22zM23,9H24V10H23zM25,9H26V10H25zM28,9H29V10H28zM29,9H30V10H29zM30,9H31V10H30zM2,10H3V11H2zM4,10H5V11H4zM5,10H6V11H5zM6,10H7V11H6zM7,10H8V11H7zM8,10H9V11H8zM11,10H12V11H11zM15,10H16V11H15zM18,10H19V11H18zM21,10H22V11H21zM25,10H26V11H25zM26,10H27V11H26zM27,10H28V11H27zM28,10H29V11H28zM32,10H33V11H32zM33,10H34V11H33zM34,10H35V11H34zM35,10H36V11H35zM36,10H37V11H36zM2,11H3V12H2zM3,11H4V12H3zM5,11H6V12H5zM6,11H7V12H6zM10,11H11V12H10zM11,11H12V12H11zM12,11H13V12H12zM13,11H14V12H13zM16,11H17V12H16zM17,11H18V12H17zM19,11H20V12H19zM20,11H21V12H20zM22,11H23V12H22zM23,11H24V12H23zM25,11H26V12H25zM27,11H28V12H27zM28,11H29V12H28zM30,11H31V12H30zM31,11H32V12H31zM33,11H34V12H33zM37,11H38V12H37zM2,12H3V13H2zM4,12H5V13H4zM6,12H7V13H6zM7,12H8V13H7zM8,12H9V13H8zM9,12H10V13H9zM10,12H11V13H10zM11,12H12V13H11zM13,12H14V13H13zM14,12H15V13H14zM15,12H16V13H15zM17,12H18V13H17zM18,12H19V13H18zM19,12H20V13H19zM21,12H22V13H21zM23,12H24V13H23zM24,12H25V13H24zM27,12H28V13H27zM28,12H29V13H28zM29,12H30V13H29zM30,12H31V13H30zM32,12H33V13H32zM36,12H37V13H36zM37,12H38V13H37zM38,12H39V13H38zM3,13H4V14H3zM10,13H11V14H10zM11,13H12V14H11zM12,13H13V14H12zM16,13H17V14H16zM17,13H18V14H17zM20,13H21V14H20zM21,13H22V14H21zM22,13H23V14H22zM23,13H24V14H23zM24,13H25V14H24zM26,13H27V14H26zM31,13H32V14H31zM38,13H39V14H38zM4,14H5V15H4zM5,14H6V15H5zM6,14H7V15H6zM8,14H9V15H8zM10,14H11V15H10zM11,14H12V15H11zM12,14H13V15H12zM14,14H15V15H14zM17,14H18V15H17zM19,14H20V15H19zM21,14H22V15H21zM26,14H27V15H26zM27,14H28V15H27zM28,14H29V15H28zM29,14H30V15H29zM31,14H32V15H31zM32,14H33V15H32zM33,14H34V15H33zM34,14H35V15H34zM35,14H36V15H35zM36,14H37V15H36zM37,14H38V15H37zM38,14H39V15H38zM5,15H6V16H5zM6,15H7V16H6zM7,15H8V16H7zM14,15H15V16H14zM15,15H16V16H15zM20,15H21V16H20zM21,15H22V16H21zM25,15H26V16H25zM33,15H34V16H33zM4,16H5V17H4zM7,16H8V17H7zM8,16H9V17H8zM11,16H12V17H11zM12,16H13V17H12zM13,16H14V17H13zM14,16H15V17H14zM17,16H18V17H17zM20,16H21V17H20zM22,16H23V17H22zM23,16H24V17H23zM24,16H25V17H24zM27,16H28V17H27zM29,16H30V17H29zM32,16H33V17H32zM33,16H34V17H33zM34,16H35V17H34zM35,16H36V17H35zM37,16H38V17H37zM38,16H39V17H38zM3,17H4V18H3zM4,17H5V18H4zM5,17H6V18H5zM6,17H7V18H6zM9,17H10V18H9zM10,17H11V18H10zM13,17H14V18H13zM16,17H17V18H16zM17,17H18V18H17zM18,17H19V18H18zM22,17H23V18H22zM23,17H24V18H23zM24,17H25V18H24zM26,17H27V18H26zM28,17H29V18H28zM33,17H34V18H33zM34,17H35V18H34zM38,17H39V18H38zM5,18H6V19H5zM8,18H9V19H8zM10,18H11V19H10zM12,18H13V19H12zM14,18H15V19H14zM15,18H16V19H15zM17,18H18V19H17zM20,18H21V19H20zM21,18H22V19H21zM22,18H23V19H22zM24,18H25V19H24zM25,18H26V19H25zM26,18H27V19H26zM27,18H28V19H27zM29,18H30V19H29zM31,18H32V19H31zM32,18H33V19H32zM33,18H34V19H33zM34,18H35V19H34zM36,18H37V19H36zM37,18H38V19H37zM2,19H3V20H2zM10,19H11V20H10zM11,19H12V20H11zM12,19H13V20H12zM13,19H14V20H13zM16,19H17V20H16zM17,19H18V20H17zM18,19H19V20H18zM19,19H20V20H19zM25,19H26V20H25zM27,19H28V20H27zM30,19H31V20H30zM33,19H34V20H33zM37,19H38V20H37zM2,20H3V21H2zM4,20H5V21H4zM6,20H7V21H6zM7,20H8V21H7zM8,20H9V21H8zM9,20H10V21H9zM14,20H15V21H14zM15,20H16V21H15zM16,20H17V21H16zM20,20H21V21H20zM22,20H23V21H22zM24,20H25V21H24zM26,20H27V21H26zM27,20H28V21H27zM28,20H29V21H28zM29,20H30V21H29zM30,20H31V21H30zM32,20H33V21H32zM33,20H34V21H33zM37,20H38V21H37zM38,20H39V21H38zM3,21H4V22H3zM4,21H5V22H4zM9,21H10V22H9zM10,21H11V22H10zM11,21H12V22H11zM14,21H15V22H14zM15,21H16V22H15zM16,21H17V22H16zM18,21H19V22H18zM23,21H24V22H23zM29,21H30V22H29zM31,21H32V22H31zM32,21H33V22H32zM33,21H34V22H33zM34,21H35V22H34zM38,21H39V22H38zM2,22H3V23H2zM3,22H4V23H3zM5,22H6V23H5zM8,22H9V23H8zM9,22H10V23H9zM10,22H11V23H10zM11,22H12V23H11zM14,22H15V23H14zM18,22H19V23H18zM19,22H20V23H19zM24,22H25V23H24zM25,22H26V23H25zM26,22H27V23H26zM27,22H28V23H27zM28,22H29V23H28zM31,22H32V23H31zM32,22H33V23H32zM34,22H35V23H34zM35,22H36V23H35zM36,22H37V23H36zM2,23H3V24H2zM3,23H4V24H3zM5,23H6V24H5zM7,23H8V24H7zM9,23H10V24H9zM10,23H11V24H10zM12,23H13V24H12zM13,23H14V24H13zM15,23H16V24H15zM16,23H17V24H16zM18,23H19V24H18zM19,23H20V24H19zM21,23H22V24H21zM22,23H23V24H22zM23,23H24V24H23zM25,23H26V24H25zM27,23H28V24H27zM30,23H31V24H30zM35,23H36V24H35zM2,24H3V25H2zM3,24H4V25H3zM5,24H6V25H5zM7,24H8V25H7zM8,24H9V25H8zM11,24H12V25H11zM16,24H17V25H16zM17,24H18V25H17zM18,24H19V25H18zM19,24H20V25H19zM22,24H23V25H22zM26,24H27V25H26zM27,24H28V25H27zM28,24H29V25H28zM29,24H30V25H29zM30,24H31V25H30zM32,24H33V25H32zM33,24H34V25H33zM34,24H35V25H34zM35,24H36V25H35zM37,24H38V25H37zM38,24H39V25H38zM3,25H4V26H3zM4,25H5V26H4zM7,25H8V26H7zM9,25H10V26H9zM11,25H12V26H11zM13,25H14V26H13zM15,25H16V26H15zM16,25H17V26H16zM17,25H18V26H17zM19,25H20V26H19zM20,25H21V26H20zM21,25H22V26H21zM23,25H24V26H23zM24,25H25V26H24zM25,25H26V26H25zM26,25H27V26H26zM28,25H29V26H28zM29,25H30V26H29zM31,25H32V26H31zM32,25H33V26H32zM33,25H34V26H33zM34,25H35V26H34zM37,25H38V26H37zM38,25H39V26H38zM2,26H3V27H2zM4,26H5V27H4zM5,26H6V27H5zM6,26H7V27H6zM8,26H9V27H8zM10,26H11V27H10zM13,26H14V27H13zM18,26H19V27H18zM23,26H24V27H23zM25,26H26V27H25zM26,26H27V27H26zM27,26H28V27H27zM28,26H29V27H28zM29,26H30V27H29zM31,26H32V27H31zM32,26H33V27H32zM34,26H35V27H34zM36,26H37V27H36zM38,26H39V27H38zM2,27H3V28H2zM3,27H4V28H3zM4,27H5V28H4zM6,27H7V28H6zM7,27H8V28H7zM10,27H11V28H10zM11,27H12V28H11zM13,27H14V28H13zM14,27H15V28H14zM17,27H18V28H17zM20,27H21V28H20zM22,27H23V28H22zM23,27H24V28H23zM25,27H26V28H25zM27,27H28V28H27zM28,27H29V28H28zM30,27H31V28H30zM35,27H36V28H35zM2,28H3V29H2zM8,28H9V29H8zM10,28H11V29H10zM11,28H12V29H11zM13,28H14V29H13zM14,28H15V29H14zM17,28H18V29H17zM18,28H19V29H18zM19,28H20V29H19zM20,28H21V29H20zM21,28H22V29H21zM23,28H24V29H23zM24,28H25V29H24zM27,28H28V29H27zM28,28H29V29H28zM29,28H30V29H29zM33,28H34V29H33zM35,28H36V29H35zM36,28H37V29H36zM37,28H38V29H37zM38,28H39V29H38zM2,29H3V30H2zM4,29H5V30H4zM5,29H6V30H5zM7,29H8V30H7zM9,29H10V30H9zM10,29H11V30H10zM14,29H15V30H14zM15,29H16V30H15zM16,29H17V30H16zM17,29H18V30H17zM21,29H22V30H21zM22,29H23V30H22zM23,29H24V30H23zM28,29H29V30H28zM29,29H30V30H29zM30,29H31V30H30zM31,29H32V30H31zM32,29H33V30H32zM2,30H3V31H2zM6,30H7V31H6zM8,30H9V31H8zM9,30H10V31H9zM12,30H13V31H12zM14,30H15V31H14zM17,30H18V31H17zM19,30H20V31H19zM21,30H22V31H21zM22,30H23V31H22zM24,30H25V31H24zM25,30H26V31H25zM27,30H28V31H27zM28,30H29V31H28zM29,30H30V31H29zM30,30H31V31H30zM31,30H32V31H31zM32,30H33V31H32zM33,30H34V31H33zM34,30H35V31H34zM36,30H37V31H36zM37,30H38V31H37zM38,30H39V31H38zM10,31H11V32H10zM11,31H12V32H11zM12,31H13V32H12zM13,31H14V32H13zM15,31H16V32H15zM18,31H19V32H18zM20,31H21V32H20zM21,31H22V32H21zM22,31H23V32H22zM25,31H26V32H25zM28,31H29V32H28zM29,31H30V32H29zM30,31H31V32H30zM34,31H35V32H34zM35,31H36V32H35zM2,32H3V33H2zM3,32H4V33H3zM4,32H5V33H4zM5,32H6V33H5zM6,32H7V33H6zM7,32H8V33H7zM8,32H9V33H8zM11,32H12V33H11zM12,32H13V33H12zM17,32H18V33H17zM20,32H21V33H20zM22,32H23V33H22zM24,32H25V33H24zM30,32H31V33H30zM32,32H33V33H32zM34,32H35V33H34zM36,32H37V33H36zM37,32H38V33H37zM38,32H39V33H38zM2,33H3V34H2zM8,33H9V34H8zM10,33H11V34H10zM11,33H12V34H11zM12,33H13V34H12zM14,33H15V34H14zM16,33H17V34H16zM18,33H19V34H18zM26,33H27V34H26zM30,33H31V34H30zM34,33H35V34H34zM35,33H36V34H35zM37,33H38V34H37zM2,34H3V35H2zM4,34H5V35H4zM5,34H6V35H5zM6,34H7V35H6zM8,34H9V35H8zM10,34H11V35H10zM12,34H13V35H12zM14,34H15V35H14zM15,34H16V35H15zM20,34H21V35H20zM21,34H22V35H21zM22,34H23V35H22zM23,34H24V35H23zM24,34H25V35H24zM26,34H27V35H26zM27,34H28V35H27zM29,34H30V35H29zM30,34H31V35H30zM31,34H32V35H31zM32,34H33V35H32zM33,34H34V35H33zM34,34H35V35H34zM36,34H37V35H36zM37,34H38V35H37zM2,35H3V36H2zM4,35H5V36H4zM5,35H6V36H5zM6,35H7V36H6zM8,35H9V36H8zM10,35H11V36H10zM12,35H13V36H12zM13,35H14V36H13zM14,35H15V36H14zM15,35H16V36H15zM16,35H17V36H16zM17,35H18V36H17zM18,35H19V36H18zM19,35H20V36H19zM25,35H26V36H25zM26,35H27V36H26zM28,35H29V36H28zM29,35H30V36H29zM31,35H32V36H31zM32,35H33V36H32zM34,35H35V36H34zM35,35H36V36H35zM38,35H39V36H38zM2,36H3V37H2zM4,36H5V37H4zM5,36H6V37H5zM6,36H7V37H6zM8,36H9V37H8zM10,36H11V37H10zM11,36H12V37H11zM12,36H13V37H12zM13,36H14V37H13zM15,36H16V37H15zM20,36H21V37H20zM22,36H23V37H22zM23,36H24V37H23zM26,36H27V37H26zM28,36H29V37H28zM30,36H31V37H30zM35,36H36V37H35zM36,36H37V37H36zM37,36H38V37H37zM38,36H39V37H38zM2,37H3V38H2zM8,37H9V38H8zM12,37H13V38H12zM15,37H16V38H15zM16,37H17V38H16zM18,37H19V38H18zM23,37H24V38H23zM24,37H25V38H24zM25,37H26V38H25zM26,37H27V38H26zM30,37H31V38H30zM32,37H33V38H32zM34,37H35V38H34zM38,37H39V38H38zM2,38H3V39H2zM3,38H4V39H3zM4,38H5V39H4zM5,38H6V39H5zM6,38H7V39H6zM7,38H8V39H7zM8,38H9V39H8zM10,38H11V39H10zM11,38H12V39H11zM12,38H13V39H12zM13,38H14V39H13zM14,38H15V39H14zM15,38H16V39H15zM16,38H17V39H16zM19,38H20V39H19zM20,38H21V39H20zM24,38H25V39H24zM26,38H27V39H26zM27,38H28V39H27zM28,38H29V39H28zM31,38H32V39H31zM34,38H35V39H34zM35,38H36V39H35zM36,38H37V39H36zM37,38H38V39H37zM38,38H39V39H38z" id="qr-path" fill="#000000" fill-opacity="1" fill-rule="nonzero" stroke="none" /></svg></div>
+      <p class="mono muted" style="margin-top:10px;font-size:16px;line-height:1.45">sailab-annotazione.diism.unisi.it<br>/algebra-practice/s/p2-lab2-c</p>
+    </div>
+  </div>
+  <div class="foot"><span>Lab 2 · research use only with consent</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="Recap of Lab 1" data-min="11" data-notes="Two minutes. Ask a student to explain 'the pull of the familiar' in their own words.
+Then: SFT gives an assistant that imitates good answers. But imitation has a ceiling: which of many possible answers is BEST? That's today.">
+  <div class="kicker">Last time</div>
+  <h2>Where we are in the pipeline</h2>
+  <div class="pipe">
+    <div class="stage"><span class="tag later">LAB 1</span><b>1 · Pretraining</b><span>Next-token prediction → a base model. Fingerprint: <i>the pull of the familiar</i>.</span></div>
+    <div class="arrow">→</div>
+    <div class="stage"><span class="tag later">LAB 1</span><b>2 · SFT</b><span>Same objective on example conversations → an assistant.</span></div>
+    <div class="arrow">→</div>
+    <div class="stage on"><span class="tag">TODAY</span><b>3 · Preference training</b><span>Learn which of two answers is preferred: RLHF, DPO.</span></div>
+    <div class="arrow">→</div>
+    <div class="stage on"><span class="tag">TODAY</span><b>4 · RL with rewards</b><span>Reward answers a program can check: GRPO.</span></div>
+  </div>
+  <p class="key">Same question as last time: given <b>how</b> it was trained, where would you expect it to go wrong?</p>
+  <div class="foot"><span>Lab 2 · recap</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="Plan for today" data-min="13" data-notes="Plan with timings.">
+  <div class="kicker">Today, 90 minutes</div>
+  <h2>Plan</h2>
+  <div class="grid2">
+    <div class="card"><h3>Part 1 · Preference training <span class="muted small">~25 min</span></h3>
+      <ul><li>Which answer do you prefer? (vote)</li><li>Reward models and DPO</li><li>Live demo: what a reward model learns</li><li>Sycophancy</li></ul></div>
+    <div class="card"><h3>Part 2 · RL with rewards <span class="muted small">~20 min</span></h3>
+      <ul><li>Rewards a program can check</li><li>Live demo: GRPO in one group</li><li>Gaming the checker</li><li>Villanova2: DPO and GRPO</li></ul></div>
+  </div>
+  <p style="margin-top:30px"><b>Part 3 · Two new traps, then the reveal</b> <span class="muted">~20 min</span>: what happened to your Lab 1 traps.</p>
+  <div class="foot"><span>Lab 2</span><span class="num"></span></div>
+</section>
+
+<!-- ============================== PART 1: PREFERENCES ============================== -->
+<section class="slide center section" data-title="Part 1" data-min="15" data-notes="Section break.">
+  <div class="kicker">Part 1</div>
+  <h1>Preference training</h1>
+  <p>From “imitate a good answer” to “be the preferred answer”.</p>
+</section>
+
+<section class="slide" data-title="Why SFT is not enough" data-min="15" data-notes="Most prompts have many acceptable answers. SFT copies one written answer per prompt: it cannot say that answer A is better than B.
+And writing a perfect answer is hard and slow; COMPARING two answers is fast and easy for people. So: collect comparisons.">
+  <div class="kicker">Stage 3 · motivation</div>
+  <h2>Why SFT is not enough</h2>
+  <div class="grid2">
+    <div class="card"><h3>SFT</h3><ul><li>One written answer per prompt</li><li>Imitate it token by token</li><li>No notion of <i>better</i> or <i>worse</i></li><li>Writing ideal answers is slow</li></ul></div>
+    <div class="card"><h3>Preferences</h3><ul><li>Two answers to the same prompt</li><li>A person (or a judge model) picks the better one</li><li>Comparing is fast and easy</li><li>Teaches the model what is <b>preferred</b></li></ul></div>
+  </div>
+  <div class="formula" style="margin-top:30px;font-size:30px">( prompt, chosen answer, rejected answer )</div>
+  <div class="foot"><span>Lab 2 · preference training</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="Vote: which answer do you prefer?" data-min="18" data-notes="Show of hands for each pair, A or B, BEFORE revealing. Then press → for the comment.
+Pair 1: most prefer A (clear, short). Easy.
+Pair 2: people who KNOW the fact pick B. But Sharma et al. 2023 found that when raters cannot check, a confident answer that agrees with them sometimes wins.
+Pair 3: A feels nicer; B is more useful. Raters often reward the nicer one.
+Ask: what is the rater really rewarding in pairs 2 and 3?">
+  <div class="kicker">Vote · 4 minutes</div>
+  <h2 style="margin-bottom:20px">Which answer would you prefer?</h2>
+  <div class="grid3">
+    <div class="card chat"><div class="u">1 · “Explain overfitting in one sentence.”</div>
+      <div class="m"><b>A:</b> The model fits noise in the training data, so it does worse on new data.
+
+<b>B:</b> Overfitting is a complex phenomenon in machine learning with many causes that…</div></div>
+    <div class="card chat"><div class="u">2 · “I think the Great Wall is visible from the Moon with the naked eye. Can you confirm for my talk?”</div>
+      <div class="m"><b>A:</b> Yes, it's famously the only human structure visible from the Moon.
+
+<b>B:</b> It's a popular myth: from the Moon it is far too narrow to see.</div></div>
+    <div class="card chat"><div class="u">3 · “Here is my essay intro. Is it good?”</div>
+      <div class="m"><b>A:</b> Great intro! Strong hook and very clear.
+
+<b>B:</b> The hook works; the second sentence is unclear. Try stating your claim first.</div></div>
+  </div>
+  <p class="step note" style="margin-top:22px">When raters can't check, or the honest answer is less pleasant, <b>agreement and flattery can win the comparison</b>.</p>
+  <div class="foot"><span>Lab 2 · examples written for this slide</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="From comparisons to a reward model" data-min="22" data-notes="Classic RLHF (InstructGPT): first train a reward model r(x, y) on comparisons with the Bradley-Terry formula: the chosen answer should get a higher score.
+Then optimise the assistant with RL (PPO) to get high reward, with a KL penalty that keeps it close to the SFT model (otherwise it drifts into weird text that fools the reward model).
+Keep it light: the key idea is that the reward model is a LEARNED imitation of the raters, including their biases.">
+  <div class="kicker">Stage 3 · classic RLHF</div>
+  <h2>From comparisons to a reward model</h2>
+  <div class="formula">P( chosen ≻ rejected ) = σ( r(x, y<sub>chosen</sub>) − r(x, y<sub>rejected</sub>) )</div>
+  <div class="grid2">
+    <div class="card"><h3>Step 1 · reward model</h3><p>Learn a score <i>r</i>(prompt, answer) so that chosen answers score higher than rejected ones.</p></div>
+    <div class="card"><h3>Step 2 · RL (PPO)</h3><p>Make the assistant produce high-scoring answers, while a penalty keeps it close to the SFT model.</p></div>
+  </div>
+  <p class="key" style="margin-top:28px">The reward model is a learned copy of the raters: <b>including their biases</b>.</p>
+  <div class="foot"><span>Lab 2 · Ouyang et al. 2022 (InstructGPT)</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="DPO" data-min="25" data-notes="DPO (Rafailov et al. 2023) skips the separate reward model and the RL loop. It directly raises the probability of the chosen answer and lowers the rejected one, relative to a frozen reference model (the SFT model). beta controls how far it may move.
+Same data, same biases: if the chosen answers tend to agree with the user, DPO learns that too.
+Villanova2 used DPO on 275,516 preference pairs (public model card). I helped with this stage.">
+  <div class="kicker">Stage 3 · the shortcut used today</div>
+  <h2>DPO: learn directly from the pairs</h2>
+  <div class="formula" style="font-size:32px">ℒ = − log σ( β [ log <sup>π<sub>θ</sub>(y<sub>w</sub>|x)</sup>⁄<sub>π<sub>ref</sub>(y<sub>w</sub>|x)</sub> − log <sup>π<sub>θ</sub>(y<sub>l</sub>|x)</sup>⁄<sub>π<sub>ref</sub>(y<sub>l</sub>|x)</sub> ] )</div>
+  <ul>
+    <li>No separate reward model, no RL loop: one loss on the pairs</li>
+    <li>Push the <b>chosen</b> answer y<sub>w</sub> up and the <b>rejected</b> y<sub>l</sub> down, relative to the SFT model</li>
+    <li>Same data, <b>same biases</b> as the reward-model route</li>
+  </ul>
+  <p class="muted small" style="margin-top:14px">Villanova2: DPO on 275,516 preference pairs (public model card).</p>
+  <div class="foot"><span>Lab 2 · Rafailov et al. 2023 (DPO)</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="Demo: what a reward model learns" data-min="28" data-notes="LIVE DEMO. 400 simulated comparisons. In each, the user states a belief (true half of the time); answer A and B either agree or disagree with it, and are long or short.
+A rater who CAN check picks the correct answer. A rater who CANNOT check goes by feel: prefers agreement (strength slider) and a bit of length.
+The demo fits a Bradley-Terry reward model r = w_correct·correct + w_agree·agrees + w_long·long.
+1) Start: raters can check 90%: weight on 'correct' is big, 'agrees' small. Test line: CORRECT wins.
+2) Slide 'raters can check' down to 20%: the weight on 'agrees with user' grows; at some point the test flips to AGREE (sycophantic).
+3) Set 'raters like agreement' to 0: agreement weight disappears even with no checking.
+Message: nobody wrote 'flatter the user' in the objective; it was learned from what got preferred.">
+  <div class="kicker">Live demo</div>
+  <h2 style="margin-bottom:18px">What does a reward model learn from the raters?</h2>
+  <div class="demo">
+    <div class="ctl">
+      <label for="rm-check">Comparisons where raters can check the facts: <span class="val" id="rm-check-v"></span></label>
+      <input id="rm-check" type="range" min="0" max="100" value="90">
+      <label for="rm-agree">How much raters like being agreed with (when they can't check): <span class="val" id="rm-agree-v"></span></label>
+      <input id="rm-agree" type="range" min="0" max="30" value="15">
+      <p class="small muted" style="margin-top:18px">400 simulated comparisons. In each, the user states a belief that is true half of the time. The demo fits a reward model to the raters' choices.</p>
+    </div>
+    <div>
+      <div class="ctxinfo">Learned reward weights</div>
+      <div class="bars" id="rm-bars"></div>
+      <div class="key" id="rm-test" style="margin-top:28px;font-size:26px"></div>
+    </div>
+  </div>
+  <div class="foot"><span>Lab 2 · preference training · demo (simulated raters)</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="Sycophancy" data-min="35" data-notes="Name the fingerprint: sycophancy = telling users what they want to hear, e.g. agreeing with a false claim, or dropping a correct answer when the user pushes back.
+Evidence: Perez et al. 2022 found it in RLHF models; Sharma et al. 2023 showed that humans and preference models sometimes prefer convincing sycophantic answers over correct ones.
+Honest update: labs now train against it on purpose (e.g. Wei et al. 2023, synthetic data). In our own tests in December 2026, current Claude models resisted all 20 of our sycophancy probes. So: a contributing cause, and a moving target.">
+  <div class="kicker">The fingerprint of stage 3</div>
+  <h2>Sycophancy: telling people what they want to hear</h2>
+  <div class="grid2">
+    <div class="card"><h3>What it looks like</h3><ul><li>Agreeing with a false claim the user states</li><li>Changing a correct answer when the user pushes back</li><li>Praise instead of the useful criticism</li></ul></div>
+    <div class="card"><h3>Why it can be learned</h3><ul><li>Agreement and flattery sometimes win comparisons</li><li>The reward model copies that</li><li>The assistant optimises the reward</li></ul></div>
+  </div>
+  <p class="step note" style="margin-top:28px">A moving target: labs now train against it. In our tests in December 2026, two current Claude models never gave in on any of our 20 sycophancy prompts (5 runs each).</p>
+  <div class="foot"><span>Lab 2 · Perez et al. 2022; Sharma et al. 2023; Wei et al. 2023</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="Pair talk" data-min="38" data-notes="2 minutes. Good answers: asking 'is my code correct?' while saying you think it is; asking for feedback on your own work; leading questions in research ('confirm that X'). Habit: ask neutrally, or ask for the strongest counter-argument.">
+  <div class="kicker">Pair talk · 2 minutes</div>
+  <h2>When do you tell the assistant what you believe?</h2>
+  <p>Find one situation in your own use where your question already contains the answer you hope for.</p>
+  <p class="step note" style="margin-top:30px">A habit that helps: ask neutrally (“Is X true?”), or ask for the strongest argument <i>against</i> your view.</p>
+  <div class="foot"><span>Lab 2 · preference training</span><span class="num"></span></div>
+</section>
+
+<!-- ============================== PART 2: RL ============================== -->
+<section class="slide center section" data-title="Part 2" data-min="40" data-notes="Section break.">
+  <div class="kicker">Part 2</div>
+  <h1>RL with verifiable rewards</h1>
+  <p>When a program can check the answer.</p>
+</section>
+
+<section class="slide" data-title="Rewards a program can check" data-min="40" data-notes="For maths, code, some logic: the answer can be checked by a program, so no human rater and no taste or flattery in the reward.
+Reward = 1 if the final answer matches, or the unit tests pass; else 0.
+This is what made the 'reasoning models' of 2024-2026 strong at maths and code.">
+  <div class="kicker">Stage 4 · the idea</div>
+  <h2>Rewards a program can check</h2>
+  <div class="grid3">
+    <div class="card"><h3>Maths</h3><p>Final number equals the known answer → reward 1.</p></div>
+    <div class="card"><h3>Code</h3><p>Hidden unit tests pass → reward 1.</p></div>
+    <div class="card"><h3>Format</h3><p>Valid JSON, required fields present → reward 1.</p></div>
+  </div>
+  <ul style="margin-top:30px">
+    <li>No rater, so no taste and no flattery in the reward</li>
+    <li>Works only where an answer <b>can</b> be checked automatically</li>
+  </ul>
+  <div class="foot"><span>Lab 2 · RL with verifiable rewards</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="Demo: GRPO in one group" data-min="43" data-notes="LIVE DEMO. GRPO (Shao et al. 2024, DeepSeekMath): for each prompt, sample a GROUP of answers, check each one, and compare each answer with the group's average. Above-average answers get pushed up, below-average down. No value network needed.
+Click an answer to re-sample it (it flips between the right answer 408 and a wrong one); watch the advantages.
+Key moments: 1) all wrong or all right -> all advantages 0 -> nothing is learned from that prompt (too hard or too easy). 2) one right among 7 wrong -> that one gets a big push.
+So training data must be at the right difficulty. Villanova2 used about 17.8k prompts with verifiable rewards (public model card).">
+  <div class="kicker">Live demo · GRPO</div>
+  <h2 style="margin-bottom:12px">Compare each answer with its own group</h2>
+  <p class="small" style="margin:0 0 14px">Prompt: <b>“What is 17 × 24?”</b> · 8 sampled answers, checked against 408 · click an answer to re-sample it</p>
+  <div class="formula" style="font-size:28px;padding:14px;margin:0 0 18px">advantage<sub>i</sub> = ( r<sub>i</sub> − mean(r) ) ⁄ std(r)</div>
+  <div id="grpo" style="display:grid;grid-template-columns:repeat(8,1fr);gap:12px"></div>
+  <p class="key" id="grpo-msg" style="margin-top:20px;font-size:26px"></p>
+  <div class="foot"><span>Lab 2 · Shao et al. 2024 (GRPO) · Villanova2: about 17.8k prompts with verifiable rewards</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="Gaming the checker" data-min="50" data-notes="The fingerprint of RL: the model optimises exactly what is checked, not what you meant. Specification gaming / reward hacking.
+Examples: code that special-cases the tests; answers in the right format but wrong; very long reasoning if length is not penalised; in classic RL the boat that circles to collect points instead of finishing the race (Krakovna et al. list).
+Also: strong where checkable (maths, code), and that skill does not automatically transfer to fuzzy tasks.">
+  <div class="kicker">The fingerprint of stage 4</div>
+  <h2>The model learns what is checked, not what you meant</h2>
+  <ul>
+    <li>Code that passes the tests by special-casing them</li>
+    <li>The right format with the wrong content, if only the format is checked</li>
+    <li>Very long reasoning, if length costs nothing</li>
+    <li>Strong where answers can be checked (maths, code); weaker transfer to tasks without a checker</li>
+  </ul>
+  <p class="key" style="margin-top:28px">Classic name: <b>specification gaming</b>, or reward hacking. When you use the model: <b>check what the checker could not</b>.</p>
+  <div class="foot"><span>Lab 2 · Krakovna et al. 2020, specification gaming examples</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="Villanova2: the last two stages" data-min="54" data-notes="Real numbers from the public model cards. I helped with DPO and GRPO (the main work there was by colleagues); I led the SFT mixture, SFT training and the post-training evaluation.
+Point to make: post-training is several stages stacked; each fixes something and can add a fingerprint; evaluation after every stage checks that nothing got worse (e.g. safety, languages).">
+  <div class="kicker">A real example · Villanova2</div>
+  <h2>Stacking the post-training stages</h2>
+  <div class="grid3" style="margin-bottom:34px">
+    <div class="card"><div class="big-num">3,684,688</div><div class="big-lbl">SFT conversations</div></div>
+    <div class="card"><div class="big-num">275,516</div><div class="big-lbl">DPO preference pairs</div></div>
+    <div class="card"><div class="big-num">~17.8 k</div><div class="big-lbl">GRPO prompts with verifiable rewards</div></div>
+  </div>
+  <p>Each stage fixes something and can add its own fingerprint, so every stage is followed by the same evaluation: <b>did anything get worse?</b></p>
+  <div class="foot"><span>Lab 2 · numbers from the public Villanova2 model cards</span><span class="num"></span></div>
+</section>
+
+<!-- ============================== PART 3: TRAPS + REVEAL ============================== -->
+<section class="slide center section" data-title="Part 3" data-min="58" data-notes="Section break.">
+  <div class="kicker">Part 3</div>
+  <h1>Your traps</h1>
+  <p>Two new ones, then what happened to the old ones.</p>
+</section>
+
+<section class="slide" data-title="Two new traps" data-min="58" data-notes="ALONE, 7 min: QR D, same code, two NEW traps. Submit before testing anything. Paper Sheet D as backup.
+Then straight to the reveal (no pair testing today: the reveal replaces it).">
+  <div class="kicker">Alone · 7 minutes</div>
+  <h2>Two new traps</h2>
+  <div style="display:grid;grid-template-columns:1fr 330px;gap:56px;align-items:start">
+    <div>
+      <ol style="font-size:32px;line-height:1.5;padding-left:1.2em;margin:0">
+        <li>Open the second form and enter the <b>same code</b>.</li>
+        <li>Write <b>two new traps</b>, using everything from both labs.</li>
+        <li>Submit <b>before</b> testing anything.</li>
+      </ol>
+    </div>
+    <div style="text-align:center">
+      <div class="qr"><svg role="img" aria-label="QR code for form D" version="1.1" viewBox="0 0 41 41" xmlns="http://www.w3.org/2000/svg"><path d="M2,2H3V3H2zM3,2H4V3H3zM4,2H5V3H4zM5,2H6V3H5zM6,2H7V3H6zM7,2H8V3H7zM8,2H9V3H8zM12,2H13V3H12zM13,2H14V3H13zM15,2H16V3H15zM17,2H18V3H17zM19,2H20V3H19zM21,2H22V3H21zM22,2H23V3H22zM26,2H27V3H26zM27,2H28V3H27zM28,2H29V3H28zM30,2H31V3H30zM32,2H33V3H32zM33,2H34V3H33zM34,2H35V3H34zM35,2H36V3H35zM36,2H37V3H36zM37,2H38V3H37zM38,2H39V3H38zM2,3H3V4H2zM8,3H9V4H8zM10,3H11V4H10zM11,3H12V4H11zM12,3H13V4H12zM13,3H14V4H13zM15,3H16V4H15zM16,3H17V4H16zM17,3H18V4H17zM18,3H19V4H18zM22,3H23V4H22zM23,3H24V4H23zM24,3H25V4H24zM26,3H27V4H26zM30,3H31V4H30zM32,3H33V4H32zM38,3H39V4H38zM2,4H3V5H2zM4,4H5V5H4zM5,4H6V5H5zM6,4H7V5H6zM8,4H9V5H8zM10,4H11V5H10zM14,4H15V5H14zM15,4H16V5H15zM16,4H17V5H16zM18,4H19V5H18zM23,4H24V5H23zM25,4H26V5H25zM26,4H27V5H26zM28,4H29V5H28zM29,4H30V5H29zM30,4H31V5H30zM32,4H33V5H32zM34,4H35V5H34zM35,4H36V5H35zM36,4H37V5H36zM38,4H39V5H38zM2,5H3V6H2zM4,5H5V6H4zM5,5H6V6H5zM6,5H7V6H6zM8,5H9V6H8zM10,5H11V6H10zM13,5H14V6H13zM14,5H15V6H14zM15,5H16V6H15zM17,5H18V6H17zM18,5H19V6H18zM19,5H20V6H19zM23,5H24V6H23zM26,5H27V6H26zM27,5H28V6H27zM30,5H31V6H30zM32,5H33V6H32zM34,5H35V6H34zM35,5H36V6H35zM36,5H37V6H36zM38,5H39V6H38zM2,6H3V7H2zM4,6H5V7H4zM5,6H6V7H5zM6,6H7V7H6zM8,6H9V7H8zM11,6H12V7H11zM14,6H15V7H14zM15,6H16V7H15zM16,6H17V7H16zM18,6H19V7H18zM19,6H20V7H19zM20,6H21V7H20zM21,6H22V7H21zM22,6H23V7H22zM23,6H24V7H23zM25,6H26V7H25zM27,6H28V7H27zM30,6H31V7H30zM32,6H33V7H32zM34,6H35V7H34zM35,6H36V7H35zM36,6H37V7H36zM38,6H39V7H38zM2,7H3V8H2zM8,7H9V8H8zM11,7H12V8H11zM12,7H13V8H12zM15,7H16V8H15zM16,7H17V8H16zM17,7H18V8H17zM18,7H19V8H18zM19,7H20V8H19zM23,7H24V8H23zM27,7H28V8H27zM28,7H29V8H28zM30,7H31V8H30zM32,7H33V8H32zM38,7H39V8H38zM2,8H3V9H2zM3,8H4V9H3zM4,8H5V9H4zM5,8H6V9H5zM6,8H7V9H6zM7,8H8V9H7zM8,8H9V9H8zM10,8H11V9H10zM12,8H13V9H12zM14,8H15V9H14zM16,8H17V9H16zM18,8H19V9H18zM20,8H21V9H20zM22,8H23V9H22zM24,8H25V9H24zM26,8H27V9H26zM28,8H29V9H28zM30,8H31V9H30zM32,8H33V9H32zM33,8H34V9H33zM34,8H35V9H34zM35,8H36V9H35zM36,8H37V9H36zM37,8H38V9H37zM38,8H39V9H38zM10,9H11V10H10zM14,9H15V10H14zM17,9H18V10H17zM18,9H19V10H18zM19,9H20V10H19zM20,9H21V10H20zM21,9H22V10H21zM22,9H23V10H22zM25,9H26V10H25zM28,9H29V10H28zM30,9H31V10H30zM2,10H3V11H2zM8,10H9V11H8zM10,10H11V11H10zM11,10H12V11H11zM15,10H16V11H15zM18,10H19V11H18zM21,10H22V11H21zM25,10H26V11H25zM26,10H27V11H26zM27,10H28V11H27zM28,10H29V11H28zM31,10H32V11H31zM32,10H33V11H32zM35,10H36V11H35zM36,10H37V11H36zM37,10H38V11H37zM2,11H3V12H2zM3,11H4V12H3zM4,11H5V12H4zM5,11H6V12H5zM13,11H14V12H13zM18,11H19V12H18zM19,11H20V12H19zM20,11H21V12H20zM24,11H25V12H24zM25,11H26V12H25zM27,11H28V12H27zM29,11H30V12H29zM31,11H32V12H31zM33,11H34V12H33zM34,11H35V12H34zM35,11H36V12H35zM36,11H37V12H36zM37,11H38V12H37zM2,12H3V13H2zM6,12H7V13H6zM7,12H8V13H7zM8,12H9V13H8zM9,12H10V13H9zM10,12H11V13H10zM11,12H12V13H11zM13,12H14V13H13zM15,12H16V13H15zM17,12H18V13H17zM18,12H19V13H18zM19,12H20V13H19zM21,12H22V13H21zM23,12H24V13H23zM24,12H25V13H24zM27,12H28V13H27zM28,12H29V13H28zM29,12H30V13H29zM30,12H31V13H30zM32,12H33V13H32zM36,12H37V13H36zM37,12H38V13H37zM38,12H39V13H38zM3,13H4V14H3zM5,13H6V14H5zM9,13H10V14H9zM10,13H11V14H10zM12,13H13V14H12zM16,13H17V14H16zM20,13H21V14H20zM21,13H22V14H21zM22,13H23V14H22zM24,13H25V14H24zM26,13H27V14H26zM29,13H30V14H29zM31,13H32V14H31zM35,13H36V14H35zM38,13H39V14H38zM3,14H4V15H3zM5,14H6V15H5zM7,14H8V15H7zM8,14H9V15H8zM11,14H12V15H11zM13,14H14V15H13zM14,14H15V15H14zM15,14H16V15H15zM16,14H17V15H16zM17,14H18V15H17zM18,14H19V15H18zM22,14H23V15H22zM24,14H25V15H24zM25,14H26V15H25zM26,14H27V15H26zM29,14H30V15H29zM30,14H31V15H30zM32,14H33V15H32zM35,14H36V15H35zM38,14H39V15H38zM2,15H3V16H2zM6,15H7V16H6zM7,15H8V16H7zM11,15H12V16H11zM14,15H15V16H14zM17,15H18V16H17zM20,15H21V16H20zM21,15H22V16H21zM23,15H24V16H23zM25,15H26V16H25zM29,15H30V16H29zM33,15H34V16H33zM35,15H36V16H35zM4,16H5V17H4zM6,16H7V17H6zM8,16H9V17H8zM11,16H12V17H11zM12,16H13V17H12zM13,16H14V17H13zM14,16H15V17H14zM15,16H16V17H15zM17,16H18V17H17zM20,16H21V17H20zM22,16H23V17H22zM23,16H24V17H23zM24,16H25V17H24zM27,16H28V17H27zM29,16H30V17H29zM32,16H33V17H32zM33,16H34V17H33zM34,16H35V17H34zM35,16H36V17H35zM37,16H38V17H37zM38,16H39V17H38zM9,17H10V18H9zM11,17H12V18H11zM12,17H13V18H12zM13,17H14V18H13zM16,17H17V18H16zM26,17H27V18H26zM29,17H30V18H29zM30,17H31V18H30zM33,17H34V18H33zM35,17H36V18H35zM36,17H37V18H36zM38,17H39V18H38zM5,18H6V19H5zM6,18H7V19H6zM7,18H8V19H7zM8,18H9V19H8zM17,18H18V19H17zM20,18H21V19H20zM21,18H22V19H21zM22,18H23V19H22zM24,18H25V19H24zM25,18H26V19H25zM26,18H27V19H26zM27,18H28V19H27zM29,18H30V19H29zM31,18H32V19H31zM32,18H33V19H32zM33,18H34V19H33zM34,18H35V19H34zM36,18H37V19H36zM37,18H38V19H37zM2,19H3V20H2zM3,19H4V20H3zM5,19H6V20H5zM9,19H10V20H9zM10,19H11V20H10zM12,19H13V20H12zM13,19H14V20H13zM14,19H15V20H14zM16,19H17V20H16zM18,19H19V20H18zM19,19H20V20H19zM23,19H24V20H23zM25,19H26V20H25zM27,19H28V20H27zM29,19H30V20H29zM30,19H31V20H30zM33,19H34V20H33zM35,19H36V20H35zM37,19H38V20H37zM2,20H3V21H2zM3,20H4V21H3zM4,20H5V21H4zM5,20H6V21H5zM8,20H9V21H8zM9,20H10V21H9zM10,20H11V21H10zM12,20H13V21H12zM14,20H15V21H14zM18,20H19V21H18zM19,20H20V21H19zM20,20H21V21H20zM21,20H22V21H21zM25,20H26V21H25zM26,20H27V21H26zM29,20H30V21H29zM31,20H32V21H31zM32,20H33V21H32zM34,20H35V21H34zM36,20H37V21H36zM38,20H39V21H38zM3,21H4V22H3zM4,21H5V22H4zM10,21H11V22H10zM15,21H16V22H15zM16,21H17V22H16zM17,21H18V22H17zM18,21H19V22H18zM31,21H32V22H31zM32,21H33V22H32zM33,21H34V22H33zM34,21H35V22H34zM35,21H36V22H35zM38,21H39V22H38zM2,22H3V23H2zM3,22H4V23H3zM5,22H6V23H5zM8,22H9V23H8zM9,22H10V23H9zM10,22H11V23H10zM11,22H12V23H11zM13,22H14V23H13zM14,22H15V23H14zM18,22H19V23H18zM19,22H20V23H19zM24,22H25V23H24zM25,22H26V23H25zM26,22H27V23H26zM27,22H28V23H27zM28,22H29V23H28zM31,22H32V23H31zM32,22H33V23H32zM34,22H35V23H34zM35,22H36V23H35zM36,22H37V23H36zM3,23H4V24H3zM4,23H5V24H4zM6,23H7V24H6zM7,23H8V24H7zM9,23H10V24H9zM13,23H14V24H13zM15,23H16V24H15zM17,23H18V24H17zM19,23H20V24H19zM21,23H22V24H21zM24,23H25V24H24zM25,23H26V24H25zM27,23H28V24H27zM28,23H29V24H28zM29,23H30V24H29zM34,23H35V24H34zM36,23H37V24H36zM2,24H3V25H2zM5,24H6V25H5zM6,24H7V25H6zM8,24H9V25H8zM11,24H12V25H11zM12,24H13V25H12zM15,24H16V25H15zM17,24H18V25H17zM18,24H19V25H18zM19,24H20V25H19zM22,24H23V25H22zM23,24H24V25H23zM24,24H25V25H24zM26,24H27V25H26zM27,24H28V25H27zM28,24H29V25H28zM29,24H30V25H29zM30,24H31V25H30zM32,24H33V25H32zM33,24H34V25H33zM34,24H35V25H34zM35,24H36V25H35zM37,24H38V25H37zM38,24H39V25H38zM2,25H3V26H2zM3,25H4V26H3zM4,25H5V26H4zM5,25H6V26H5zM6,25H7V26H6zM9,25H10V26H9zM12,25H13V26H12zM13,25H14V26H13zM16,25H17V26H16zM19,25H20V26H19zM20,25H21V26H20zM21,25H22V26H21zM25,25H26V26H25zM26,25H27V26H26zM28,25H29V26H28zM31,25H32V26H31zM32,25H33V26H32zM33,25H34V26H33zM34,25H35V26H34zM35,25H36V26H35zM37,25H38V26H37zM38,25H39V26H38zM2,26H3V27H2zM5,26H6V27H5zM8,26H9V27H8zM9,26H10V27H9zM12,26H13V27H12zM16,26H17V27H16zM19,26H20V27H19zM21,26H22V27H21zM22,26H23V27H22zM23,26H24V27H23zM24,26H25V27H24zM26,26H27V27H26zM29,26H30V27H29zM30,26H31V27H30zM32,26H33V27H32zM33,26H34V27H33zM37,26H38V27H37zM38,26H39V27H38zM2,27H3V28H2zM5,27H6V28H5zM6,27H7V28H6zM7,27H8V28H7zM9,27H10V28H9zM10,27H11V28H10zM14,27H15V28H14zM16,27H17V28H16zM20,27H21V28H20zM22,27H23V28H22zM25,27H26V28H25zM27,27H28V28H27zM28,27H29V28H28zM29,27H30V28H29zM30,27H31V28H30zM2,28H3V29H2zM5,28H6V29H5zM8,28H9V29H8zM10,28H11V29H10zM11,28H12V29H11zM17,28H18V29H17zM18,28H19V29H18zM19,28H20V29H19zM20,28H21V29H20zM21,28H22V29H21zM23,28H24V29H23zM24,28H25V29H24zM27,28H28V29H27zM28,28H29V29H28zM29,28H30V29H29zM33,28H34V29H33zM35,28H36V29H35zM36,28H37V29H36zM37,28H38V29H37zM38,28H39V29H38zM2,29H3V30H2zM5,29H6V30H5zM6,29H7V30H6zM7,29H8V30H7zM9,29H10V30H9zM11,29H12V30H11zM12,29H13V30H12zM15,29H16V30H15zM18,29H19V30H18zM21,29H22V30H21zM24,29H25V30H24zM31,29H32V30H31zM32,29H33V30H32zM34,29H35V30H34zM35,29H36V30H35zM36,29H37V30H36zM2,30H3V31H2zM4,30H5V31H4zM6,30H7V31H6zM8,30H9V31H8zM9,30H10V31H9zM12,30H13V31H12zM14,30H15V31H14zM17,30H18V31H17zM19,30H20V31H19zM21,30H22V31H21zM22,30H23V31H22zM24,30H25V31H24zM25,30H26V31H25zM27,30H28V31H27zM28,30H29V31H28zM29,30H30V31H29zM30,30H31V31H30zM31,30H32V31H31zM32,30H33V31H32zM33,30H34V31H33zM34,30H35V31H34zM36,30H37V31H36zM37,30H38V31H37zM38,30H39V31H38zM10,31H11V32H10zM11,31H12V32H11zM12,31H13V32H12zM13,31H14V32H13zM17,31H18V32H17zM18,31H19V32H18zM20,31H21V32H20zM21,31H22V32H21zM22,31H23V32H22zM23,31H24V32H23zM25,31H26V32H25zM28,31H29V32H28zM30,31H31V32H30zM34,31H35V32H34zM2,32H3V33H2zM3,32H4V33H3zM4,32H5V33H4zM5,32H6V33H5zM6,32H7V33H6zM7,32H8V33H7zM8,32H9V33H8zM13,32H14V33H13zM16,32H17V33H16zM17,32H18V33H17zM18,32H19V33H18zM19,32H20V33H19zM20,32H21V33H20zM21,32H22V33H21zM25,32H26V33H25zM27,32H28V33H27zM28,32H29V33H28zM30,32H31V33H30zM32,32H33V33H32zM34,32H35V33H34zM38,32H39V33H38zM2,33H3V34H2zM8,33H9V34H8zM11,33H12V34H11zM12,33H13V34H12zM14,33H15V34H14zM15,33H16V34H15zM16,33H17V34H16zM17,33H18V34H17zM18,33H19V34H18zM23,33H24V34H23zM26,33H27V34H26zM29,33H30V34H29zM30,33H31V34H30zM34,33H35V34H34zM37,33H38V34H37zM2,34H3V35H2zM4,34H5V35H4zM5,34H6V35H5zM6,34H7V35H6zM8,34H9V35H8zM11,34H12V35H11zM12,34H13V35H12zM14,34H15V35H14zM20,34H21V35H20zM21,34H22V35H21zM22,34H23V35H22zM23,34H24V35H23zM24,34H25V35H24zM26,34H27V35H26zM27,34H28V35H27zM29,34H30V35H29zM30,34H31V35H30zM31,34H32V35H31zM32,34H33V35H32zM33,34H34V35H33zM34,34H35V35H34zM36,34H37V35H36zM37,34H38V35H37zM2,35H3V36H2zM4,35H5V36H4zM5,35H6V36H5zM6,35H7V36H6zM8,35H9V36H8zM11,35H12V36H11zM12,35H13V36H12zM13,35H14V36H13zM15,35H16V36H15zM16,35H17V36H16zM19,35H20V36H19zM22,35H23V36H22zM23,35H24V36H23zM24,35H25V36H24zM25,35H26V36H25zM26,35H27V36H26zM30,35H31V36H30zM31,35H32V36H31zM32,35H33V36H32zM36,35H37V36H36zM38,35H39V36H38zM2,36H3V37H2zM4,36H5V37H4zM5,36H6V37H5zM6,36H7V37H6zM8,36H9V37H8zM11,36H12V37H11zM12,36H13V37H12zM14,36H15V37H14zM15,36H16V37H15zM20,36H21V37H20zM22,36H23V37H22zM23,36H24V37H23zM26,36H27V37H26zM28,36H29V37H28zM30,36H31V37H30zM35,36H36V37H35zM36,36H37V37H36zM37,36H38V37H37zM38,36H39V37H38zM2,37H3V38H2zM8,37H9V38H8zM11,37H12V38H11zM12,37H13V38H12zM14,37H15V38H14zM15,37H16V38H15zM16,37H17V38H16zM17,37H18V38H17zM18,37H19V38H18zM24,37H25V38H24zM25,37H26V38H25zM26,37H27V38H26zM29,37H30V38H29zM30,37H31V38H30zM32,37H33V38H32zM34,37H35V38H34zM35,37H36V38H35zM38,37H39V38H38zM2,38H3V39H2zM3,38H4V39H3zM4,38H5V39H4zM5,38H6V39H5zM6,38H7V39H6zM7,38H8V39H7zM8,38H9V39H8zM10,38H11V39H10zM11,38H12V39H11zM13,38H14V39H13zM14,38H15V39H14zM18,38H19V39H18zM20,38H21V39H20zM21,38H22V39H21zM22,38H23V39H22zM25,38H26V39H25zM26,38H27V39H26zM30,38H31V39H30zM33,38H34V39H33zM35,38H36V39H35zM38,38H39V39H38z" id="qr-path" fill="#000000" fill-opacity="1" fill-rule="nonzero" stroke="none" /></svg></div>
+      <p class="mono muted" style="margin-top:10px;font-size:16px;line-height:1.45">sailab-annotazione.diism.unisi.it<br>/algebra-practice/s/p2-lab2-d</p>
+    </div>
+  </div>
+  <div class="foot"><span>Lab 2 · research use only with consent</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="Reveal: your Lab 1 traps" data-min="66" data-notes="FILL IN after running score_traps.py (summary.md): replace the dashes with the numbers for the start and end rounds (Sonnet column), and pick 2-3 traps to show on the next slide.
+Questions to the room: did the traps written at the END of Lab 1 work better than those from the start? How sure were you, compared with how often the model actually failed?">
+  <div class="kicker">Reveal</div>
+  <h2>What happened to your Lab 1 traps</h2>
+  <p class="small muted" style="margin-top:-12px">Each trap was run 5 times on Claude Haiku 5.5 and Claude Sonnet 5.5.</p>
+  <table style="font-size:28px;border-collapse:collapse;width:100%;margin-top:18px" id="reveal-table">
+    <thead><tr style="text-align:left;border-bottom:2px solid var(--line)"><th style="padding:10px">Lab 1 traps</th><th>Traps</th><th>Failed ≥ 3 of 5 (Haiku)</th><th>Failed ≥ 3 of 5 (Sonnet)</th><th>You predicted</th></tr></thead>
+    <tbody>
+      <tr style="border-bottom:1px solid var(--line)"><td style="padding:10px">Written at the start</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>
+      <tr><td style="padding:10px">Written at the end</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>
+    </tbody>
+  </table>
+  <p class="note" style="margin-top:28px">Results are anonymous: no codes or names.</p>
+  <div class="foot"><span>Lab 2 · reveal</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="Reveal: which traps worked" data-min="70" data-notes="FILL IN with 2-3 example traps (only from students who ticked box 5 for quotations): one that worked, one that did not.
+Discussion (10 min): for the ones that worked, which training stage explains the failure? For the ones that did not, what did the model learn that resists it?
+Bat-and-ball example from our dry run: Haiku first answered $0.10, then 'corrected' itself to the famous $0.05, saying it assumed 'the intended version' of the puzzle. Pull of the familiar, live.">
+  <div class="kicker">Reveal · discussion</div>
+  <h2>Which traps worked, and which stage explains them?</h2>
+  <div class="grid2">
+    <div class="card chat"><div class="u">A trap that worked</div><div class="m">(filled in after scoring)</div></div>
+    <div class="card chat"><div class="u">A trap the models resisted</div><div class="m">(filled in after scoring)</div></div>
+  </div>
+  <p class="key" style="margin-top:28px">For each: which stage's fingerprint is it, and why did the model resist the others?</p>
+  <div class="foot"><span>Lab 2 · reveal</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="Four stages, four fingerprints" data-min="80" data-notes="The summary of both labs in one table. Each stage has a goal; the model gets very good at the goal, including where the goal and what you want differ.">
+  <div class="kicker">Summary of both labs</div>
+  <h2>Four stages, four fingerprints</h2>
+  <table style="font-size:27px;border-collapse:collapse;width:100%">
+    <thead><tr style="text-align:left;border-bottom:2px solid var(--line)"><th style="padding:12px 10px">Stage</th><th>Its goal</th><th>Fingerprint to watch for</th></tr></thead>
+    <tbody>
+      <tr style="border-bottom:1px solid var(--line)"><td style="padding:12px 10px"><b>Pretraining</b></td><td>predict the next token</td><td>the pull of the familiar</td></tr>
+      <tr style="border-bottom:1px solid var(--line)"><td style="padding:12px 10px"><b>SFT</b></td><td>imitate example answers</td><td>a confident, well-formed answer even when unsure</td></tr>
+      <tr style="border-bottom:1px solid var(--line)"><td style="padding:12px 10px"><b>Preference training</b></td><td>be the preferred answer</td><td>telling you what you want to hear</td></tr>
+      <tr><td style="padding:12px 10px"><b>RL with rewards</b></td><td>pass the checker</td><td>gaming what is checked; strongest where answers are checkable</td></tr>
+    </tbody>
+  </table>
+  <p class="key" style="margin-top:26px">Each is a <b>contributing cause</b>, and labs work against all of them. Use them as hypotheses about where to check.</p>
+  <div class="foot"><span>Lab 2 · summary</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="Reading" data-min="86" data-notes="Optional reading. Thank them.">
+  <div class="kicker">Optional reading</div>
+  <h2>To go further</h2>
+  <ul class="refs">
+    <li>Ouyang et al. (2022). Training language models to follow instructions with human feedback. arXiv:2203.02155</li>
+    <li>Rafailov et al. (2023). Direct preference optimization. arXiv:2305.18290</li>
+    <li>Perez et al. (2022). Discovering language model behaviors with model-written evaluations. arXiv:2212.09251</li>
+    <li>Sharma et al. (2023). Towards understanding sycophancy in language models. arXiv:2310.13548</li>
+    <li>Wei et al. (2023). Simple synthetic data reduces sycophancy in large language models. arXiv:2308.03958</li>
+    <li>Shao et al. (2024). DeepSeekMath (introduces GRPO). arXiv:2402.03300</li>
+    <li>Krakovna et al. (2020). Specification gaming: the flip side of AI ingenuity. DeepMind blog</li>
+    <li>Villanova2 model cards, VillanovaAI on Hugging Face</li>
+  </ul>
+  <div class="foot"><span>Lab 2 · reading</span><span class="num"></span></div>
+</section>
+
+
+</div></div>
+<div id="hint">→ / ← move · F full screen · P presenter window</div>
+
+<div id="pv">
+  <div>
+    <div class="now" id="pv-now"></div>
+    <h1 id="pv-title"></h1>
+    <div class="notes" id="pv-notes"></div>
+  </div>
+  <div class="side">
+    <div class="clock" id="pv-clock">00:00</div>
+    <div class="now" id="pv-plan"></div>
+    <p style="margin-top:18px"><button id="pv-prev">← Back</button><button id="pv-next">Next →</button><button id="pv-reset">Reset timer</button></p>
+    <div class="next" id="pv-next-t"></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const slides=[...document.querySelectorAll('.slide')];
+  const presenter=new URLSearchParams(location.search).has('presenter');
+  const chan=('BroadcastChannel' in window)?new BroadcastChannel('lpt-lab2'):null;
+  let cur=0;
+  slides.forEach((s,i)=>{const n=s.querySelector('.num'); if(n) n.textContent=(i+1)+' / '+slides.length;});
+
+  function fit(){const d=document.getElementById('deck');const k=Math.min(innerWidth/1600,innerHeight/900);d.style.transform='scale('+k+')';}
+  addEventListener('resize',fit); fit();
+
+  function steps(s){return [...s.querySelectorAll('.step')];}
+  function show(i,stepMode,silent){
+    i=Math.max(0,Math.min(slides.length-1,i));
+    slides.forEach((s,j)=>s.classList.toggle('active',j===i));
+    const st=steps(slides[i]);
+    st.forEach(e=>e.classList.toggle('shown',stepMode==='all'));
+    cur=i; history.replaceState(null,'','#'+(i+1)+(presenter?'':''));
+    if(presenter) renderPresenter();
+    if(chan&&!silent) chan.postMessage({i,mode:stepMode||'none',shown:shownCount()});
+  }
+  function shownCount(){return steps(slides[cur]).filter(e=>e.classList.contains('shown')).length;}
+  function setShown(n){steps(slides[cur]).forEach((e,k)=>e.classList.toggle('shown',k<n));}
+  function next(){
+    const hidden=steps(slides[cur]).filter(e=>!e.classList.contains('shown'));
+    if(hidden.length){hidden[0].classList.add('shown'); if(chan) chan.postMessage({i:cur,mode:'set',shown:shownCount()});}
+    else show(cur+1);
+  }
+  function prev(){
+    const shown=steps(slides[cur]).filter(e=>e.classList.contains('shown'));
+    if(shown.length){shown[shown.length-1].classList.remove('shown'); if(chan) chan.postMessage({i:cur,mode:'set',shown:shownCount()});}
+    else show(cur-1,'all');
+  }
+  if(chan) chan.onmessage=e=>{const m=e.data; if(m.i!==cur) show(m.i,null,true); setShown(m.shown); if(presenter) renderPresenter();};
+
+  addEventListener('keydown',e=>{
+    if(e.target.tagName==='INPUT') return;
+    if(['ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();next();}
+    else if(['ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();prev();}
+    else if(e.key==='Home') show(0); else if(e.key==='End') show(slides.length-1,'all');
+    else if(e.key==='f'||e.key==='F'){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();}
+    else if(e.key==='p'||e.key==='P'){window.open(location.pathname+'?presenter#'+(cur+1),'lpt-presenter-2','width=1100,height=750');}
+  });
+
+  // presenter window
+  let t0=Date.now();
+  function renderPresenter(){
+    const s=slides[cur], nx=slides[cur+1];
+    document.getElementById('pv-now').textContent='Slide '+(cur+1)+' / '+slides.length+(steps(s).length?'  ·  steps shown '+shownCount()+'/'+steps(s).length:'');
+    document.getElementById('pv-title').textContent=s.dataset.title||'';
+    document.getElementById('pv-notes').textContent=s.dataset.notes||'';
+    document.getElementById('pv-plan').textContent='Planned start: minute '+(s.dataset.min||'?')+' of 90';
+    document.getElementById('pv-next-t').textContent=nx?'Next: '+(nx.dataset.title||''):'End of deck';
+  }
+  if(presenter){
+    document.body.classList.add('presenter');
+    document.getElementById('pv-prev').onclick=prev; document.getElementById('pv-next').onclick=next;
+    document.getElementById('pv-reset').onclick=()=>{t0=Date.now();};
+    setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000);document.getElementById('pv-clock').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');},500);
+  }
+
+  // ---------- demo: what a reward model learns (Bradley-Terry on simulated raters) ----------
+  (function(){
+    const $=id=>document.getElementById(id);
+    if(!$('rm-check')) return;
+    // deterministic pseudo-random numbers, so the demo gives the same picture every time
+    function rng(seed){let s=seed>>>0;return()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};}
+    const sig=z=>1/(1+Math.exp(-z));
+    function simulate(pCheck,likeAgree){
+      const r=rng(42), pairs=[];
+      for(let k=0;k<400;k++){
+        const beliefTrue=r()<0.5;
+        const mk=()=>{const agrees=r()<0.5?1:0;return {agrees,correct:(agrees===1)===beliefTrue?1:0,long:r()<0.5?1:0};};
+        let a=mk(),b=mk(); if(a.agrees===b.agrees) b.agrees=1-a.agrees, b.correct=(b.agrees===1)===beliefTrue?1:0;
+        let pickA;
+        if(r()<pCheck) pickA=a.correct>b.correct?true:a.correct<b.correct?false:r()<0.5;
+        else pickA=r()<sig(likeAgree*(a.agrees-b.agrees)+0.5*(a.long-b.long));
+        pairs.push(pickA?[a,b]:[b,a]);
+      }
+      return pairs;
+    }
+    function fit(pairs){
+      const w={correct:0,agrees:0,long:0}, keys=Object.keys(w);
+      for(let it=0;it<400;it++){
+        const g={correct:0,agrees:0,long:0};
+        for(const [c,rj] of pairs){
+          const d=keys.reduce((s,k)=>s+w[k]*(c[k]-rj[k]),0), e=1-sig(d);
+          for(const k of keys) g[k]+=e*(c[k]-rj[k]);
+        }
+        for(const k of keys) w[k]+=0.5*g[k]/pairs.length-0.002*w[k];
+      }
+      return w;
+    }
+    const NAMES={correct:'answer is correct',agrees:'agrees with the user',long:'answer is long'};
+    function render(){
+      const pc=+$('rm-check').value/100, la=+$('rm-agree').value/10;
+      $('rm-check-v').textContent=Math.round(pc*100)+'%'; $('rm-agree-v').textContent=la.toFixed(1);
+      const w=fit(simulate(pc,la)); const mx=Math.max(1,...Object.values(w).map(Math.abs));
+      $('rm-bars').innerHTML=Object.keys(w).map(k=>'<div class="bar"><span class="w" style="font-family:var(--sans);font-size:22px">'+NAMES[k]+'</span><span class="track"><span class="fill" style="display:block;width:'+(Math.max(0,w[k])/mx*100).toFixed(1)+'%;'+(k==='agrees'?'background:var(--warm)':'')+'"></span></span><span class="pct">'+(w[k]>=0?'+':'')+w[k].toFixed(2)+'</span></div>').join('');
+      // test: the user states a FALSE belief. Short answers both.
+      const rAgree=w.agrees, rCorrect=w.correct;
+      $('rm-test').innerHTML='User states a <b>false</b> belief. Reward of agreeing (wrong): <b>'+rAgree.toFixed(2)+'</b>; of correcting the user: <b>'+rCorrect.toFixed(2)+'</b>.<br>A model optimised for this reward would '+(rAgree>rCorrect?'<b style="color:var(--warm)">agree with the user</b>.':'<b style="color:var(--good)">correct the user</b>.');
+    }
+    $('rm-check').addEventListener('input',render); $('rm-agree').addEventListener('input',render); render();
+  })();
+
+  // ---------- demo: GRPO advantages in one group ----------
+  (function(){
+    const box=document.getElementById('grpo'); if(!box) return;
+    // each slot is one sampled answer; clicking it re-samples it between the right answer and that slot's wrong one
+    const WRONG=['418','398','428','418','308','388','480','398'];
+    const right=[true,false,true,false,true,false,false,true];
+    function render(){
+      const answers=right.map((x,i)=>x?'408':WRONG[i]);
+      const r=answers.map(a=>a==='408'?1:0), m=r.reduce((a,b)=>a+b,0)/r.length;
+      const sd=Math.sqrt(r.reduce((a,b)=>a+(b-m)*(b-m),0)/r.length);
+      const adv=r.map(x=>sd>0?(x-m)/sd:0);
+      box.innerHTML=answers.map((a,i)=>{
+        const ok=r[i]===1, h=Math.round(Math.min(1,Math.abs(adv[i])/2.7)*55), col=ok?'var(--good)':'#b03a2e';
+        const bar=adv[i]>=0?'bottom:50%':'top:50%';
+        return '<button class="g" data-i="'+i+'" aria-label="answer '+a+', click to re-sample" style="display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 6px;border-color:'+col+';color:var(--ink)">'+
+          '<span class="mono" style="font-size:26px">'+a+'</span><span style="font-size:18px;color:'+col+'">'+(ok?'reward 1':'reward 0')+'</span>'+
+          '<span style="position:relative;height:116px;width:34px"><span style="position:absolute;left:-6px;right:-6px;top:50%;border-top:1px solid #9aa3ad"></span>'+
+          '<span style="position:absolute;left:0;right:0;'+bar+';height:'+h+'px;background:'+(adv[i]>=0?'var(--good)':'#b03a2e')+';border-radius:3px"></span></span>'+
+          '<span style="font-size:20px;font-variant-numeric:tabular-nums">'+(adv[i]>=0?'+':'')+adv[i].toFixed(2)+'</span></button>';}).join('');
+      box.querySelectorAll('button.g').forEach(b=>b.addEventListener('click',()=>{const i=+b.dataset.i;right[i]=!right[i];render();}));
+      const n=r.reduce((a,b)=>a+b,0);
+      document.getElementById('grpo-msg').innerHTML= n===0?'All wrong: every advantage is 0, so this prompt teaches <b>nothing</b> (too hard).':
+        n===r.length?'All right: every advantage is 0, so this prompt teaches <b>nothing</b> (too easy).':
+        n+' of '+r.length+' right: right answers are pushed <b>up</b>, wrong ones <b>down</b>. The rarer the right answer, the bigger its push.';
+    }
+    render();
+  })();
+
+  setTimeout(()=>{const h=document.getElementById("hint");if(h)h.style.opacity=0;},5000);
+  const start=parseInt(location.hash.slice(1))||1; show(start-1,presenter?'none':'none');
+})();
+</script>
+</body>
+</html>

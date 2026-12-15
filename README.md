@@ -5,7 +5,7 @@ Two labs for the MSc course *Language Processing Technologies* (University of Si
 | Lab | Topic | Slides |
 |---|---|---|
 | 1 | Pretraining and supervised fine-tuning (SFT) | [lab1-pretraining-sft/slides.html](lab1-pretraining-sft/slides.html) |
-| 2 | Preference training and RL with verifiable rewards | coming |
+| 2 | Preference training and RL with verifiable rewards | [lab2-preference-rl/slides.html](lab2-preference-rl/slides.html) |
 
 ## Presenting
 
@@ -37,3 +37,16 @@ The slides are one self-contained HTML file with no external downloads, so they 
 | 80–90 | Take-aways, next lab, reading |
 
 The traps are used for research only from students who sign the consent form.
+
+## Lab 2 at a glance (90 min)
+
+| Min | Part |
+|---|---|
+| 0–11 | Consent form; two traps in the online form, before any teaching |
+| 11–15 | Recap of Lab 1, plan |
+| 15–40 | **Preference training**: a vote on answer pairs, reward models, DPO, live demo of what a reward model learns from raters, sycophancy, pair talk |
+| 40–58 | **RL with verifiable rewards**: checkable rewards, live GRPO group-advantage demo, gaming the checker, Villanova2's stacked post-training |
+| 58–80 | Two new traps, then the reveal: what happened to the Lab 1 traps |
+| 80–90 | Four stages, four fingerprints; reading |
+
+`_src/` holds the Lab 2 slide content and demos; `slides.html` is assembled from them with Lab 1's slide engine.
