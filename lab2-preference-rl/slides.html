@@ -145,19 +145,111 @@ html.reader a.formlink::before{content:"Open the form: ";font-family:var(--sans)
 <div id="stage"><div id="deck">
 
 <!-- ============================== OPENING ============================== -->
-<section class="slide center section" data-title="Title" data-min="0" data-notes="Welcome back. Last time: pretraining and SFT, and the pull of the familiar.
-Today: the last two stages, preference training and RL with checkable rewards. Each leaves its own fingerprint.
-At the end: what happened to the traps you wrote in Lab 1.">
+<section class="slide center section" data-title="Title" data-min="0" data-notes="Welcome back. Hand out the consent forms now (2 copies each): they fill them in at the trap round, around minute 12.
+Last time we stopped in the middle of SFT. Today: finish SFT, one round of traps, preference training, a 15-minute break, then RL. At the end: what happened to your traps on four real models.">
   <div class="kicker">Language Processing Technologies · Lab 2</div>
-  <h1>How an LLM is made<br>Part 2: preference training and RL</h1>
+  <h1>How an LLM is made<br>Part 2: SFT, preferences and RL</h1>
   <p style="margin-top:28px">Kamyar Zeinalipour · University of Siena</p>
 </section>
 
-<section class="slide" data-title="Before we start: two traps" data-min="1" data-notes="SAME AS LAB 1, BEFORE ANY TEACHING. Do not show the results of the Lab 1 traps yet: they come at the end.
-1) Consent form again (2 copies each): it covers today's sheets. Same personal code as last time.
-2) QR C, same code, two traps. Do NOT test them. ~7 min. Paper Sheet C as backup.
-3) Don't give hints about what makes a good trap.">
-  <div class="kicker">Before we start · 10 minutes</div>
+<section class="slide" data-title="Recap of Lab 1" data-min="1" data-notes="Two minutes. Ask a student to explain 'the pull of the familiar' in their own words.
+Last time: pretraining, the chat template and the loss mask. We stopped in the middle of SFT, so we finish it first.">
+  <div class="kicker">Last time</div>
+  <h2>Where we are in the pipeline</h2>
+  <div class="pipe">
+    <div class="stage"><span class="tag later">LAB 1</span><b>1 · Pretraining</b><span>Next-token prediction → a base model. Fingerprint: <i>the pull of the familiar</i>.</span></div>
+    <div class="arrow">→</div>
+    <div class="stage on"><span class="tag">FINISH</span><b>2 · SFT</b><span>Same objective on example conversations → an assistant.</span></div>
+    <div class="arrow">→</div>
+    <div class="stage on"><span class="tag">TODAY</span><b>3 · Preference training</b><span>Learn which of two answers is preferred: RLHF, DPO.</span></div>
+    <div class="arrow">→</div>
+    <div class="stage on"><span class="tag">TODAY</span><b>4 · RL with rewards</b><span>Reward answers a program can check: GRPO.</span></div>
+  </div>
+  <p class="key">Same question as last time: given <b>how</b> it was trained, where would you expect it to go wrong?</p>
+  <div class="foot"><span>Lab 2 · recap</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="Plan for today" data-min="3" data-notes="Plan with timings. The reveal at the end uses the traps they write at minute 12: they run on four models while we talk and during the break.">
+  <div class="kicker">Today, 90 minutes with a break</div>
+  <h2>Plan</h2>
+  <div class="grid2">
+    <div class="card"><h3>Finish SFT <span class="muted small">~8 min</span></h3>
+      <ul><li>What SFT examples look like</li><li>A real SFT mixture</li><li>What SFT changes, and what it does not</li></ul></div>
+    <div class="card"><h3>Preference training <span class="muted small">~17 min</span></h3>
+      <ul><li>Which answer do you prefer? (vote)</li><li>Reward models and DPO, with a live demo</li><li>Sycophancy</li></ul></div>
+    <div class="card"><h3>RL with rewards <span class="muted small">~9 min</span></h3>
+      <ul><li>Live demo: GRPO in one group</li><li>Gaming the checker</li></ul></div>
+    <div class="card"><h3>Your traps <span class="muted small">~8 + 6 + 13 min</span></h3>
+      <ul><li>Two traps after SFT, two at the end</li><li>Reveal: how four real models answered them</li></ul></div>
+  </div>
+  <p class="muted" style="margin-top:22px">15-minute break after preference training.</p>
+  <div class="foot"><span>Lab 2</span><span class="num"></span></div>
+</section>
+
+<!-- ============================== FINISH SFT ============================== -->
+<section class="slide" data-title="What SFT examples look like" data-min="4" data-notes="Three small examples of SFT conversations. Point out the variety: tasks, languages, formats.
+The third one is about declining: SFT is also where a model first learns what to refuse.
+Ask: which kind of example would you need MOST of to make a good assistant for Italian university students?">
+  <div class="kicker">Stage 2 · data</div>
+  <h2>What SFT examples look like</h2>
+  <div class="grid3">
+    <div class="card chat"><div class="u">Maths, English</div><div class="m">User: Solve 3x + 5 = 20.
+
+Assistant: Subtract 5: 3x = 15. Divide by 3: x = 5.</div></div>
+    <div class="card chat"><div class="u">Translation, Italian</div><div class="m">User: Traduci in inglese: "Il seminario è spostato a giovedì."
+
+Assistant: "The seminar has been moved to Thursday."</div></div>
+    <div class="card chat"><div class="u">Declining</div><div class="m">User: Give me the home address of my professor.
+
+Assistant: I can't help find someone's private address. The department page lists office contacts.</div></div>
+  </div>
+  <p class="muted small" style="margin-top:20px">Examples written for this slide.</p>
+  <div class="foot"><span>Lab 2 · SFT</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="Villanova2: an SFT mixture" data-min="6" data-notes="Personal example. I led the SFT data mixture and the SFT training for Villanova2 (and the post-training evaluation framework); DPO and GRPO were mainly others' work, I helped.
+Numbers are from the public model cards.
+Ask the room in 30 seconds (instead of last year's exercise): with 10 B tokens, what goes wrong if one category is 0%? If it is 80%? ('No safety data' complies with everything; 'all maths' answers every chat with equations.)
+Tell one concrete story from the mixture work here (your choice).">
+  <div class="kicker">A real example · Villanova2</div>
+  <h2>Building an SFT mixture</h2>
+  <div class="grid3" style="margin-bottom:34px">
+    <div class="card"><div class="big-num">3,684,688</div><div class="big-lbl">conversations in the SFT mixture</div></div>
+    <div class="card"><div class="big-num">10.87 B</div><div class="big-lbl">tokens of SFT data</div></div>
+    <div class="card"><div class="big-num">32 B200</div><div class="big-lbl">GPUs for the SFT run</div></div>
+  </div>
+  <h3>The decisions behind the numbers</h3>
+  <ul>
+    <li>How much maths, code, chat, translation, safety? What breaks if one is 0%, or 80%?</li>
+    <li>How much per language, so that smaller languages are not drowned out?</li>
+    <li>Decontamination: no benchmark questions inside the training data</li>
+  </ul>
+  <div class="foot"><span>Lab 2 · SFT · numbers from the public Villanova2 model cards (2.4B dense and 15.5B MoE)</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="What SFT changes, what it does not" data-min="9" data-notes="Key conceptual slide.
+SFT changes BEHAVIOUR (format, style, following instructions) quickly with little data. LIMA showed that ~1,000 well-chosen examples already give a usable assistant: the 'superficial alignment hypothesis' (a hypothesis, debated, but useful).
+Most knowledge, and most of the statistical priors, come from pretraining: SFT data is a tiny fraction of what the model has seen.
+So the pull of the familiar survives SFT.
+One line on evaluation: after SFT we run many benchmarks plus regression checks (Villanova2-15B-A3B: 73.82 average over 85 benchmarks); an average hides where it fails.
+Then straight to the traps.">
+  <div class="kicker">Stage 2 · limits</div>
+  <h2>What SFT changes, and what it does not</h2>
+  <div class="grid2">
+    <div class="card"><h3>Changes quickly</h3><ul><li>Format and turn-taking</li><li>Style, tone, length</li><li>Following instructions</li><li>Declining some requests</li></ul></div>
+    <div class="card"><h3>Mostly inherited from pretraining</h3><ul><li>Knowledge of the world</li><li>Fluency in each language</li><li>The frequency-shaped priors from Lab 1</li></ul></div>
+  </div>
+  <p class="key" style="margin-top:30px">An assistant is still a next-token predictor underneath. SFT taught it a new kind of document, the helpful answer, so <b>the pull of the familiar survives SFT</b>.</p>
+  <div class="foot"><span>Lab 2 · SFT · see Zhou et al. 2023 (LIMA), “superficial alignment hypothesis”</span><span class="num"></span></div>
+</section>
+
+<!-- ============================== TRAPS, ROUND C ============================== -->
+<section class="slide" data-title="Your turn: two traps" data-min="12" data-notes="ALONE, ~8 min. Do not show any results yet: they come at the end.
+1) Consent form for today (2 copies each). Same personal code as last time; new students make one now.
+2) QR C, same code, two traps. Do NOT test them. Paper Sheet C as backup.
+3) Don't give hints about what makes a good trap.
+When the form closes: start the scoring in the background, so the results are ready after the break.">
+  <div class="kicker">Your turn · 8 minutes</div>
   <h2>Two traps for an AI assistant</h2>
   <div style="display:grid;grid-template-columns:1fr 330px;gap:56px;align-items:start">
     <div>
@@ -180,44 +272,14 @@ At the end: what happened to the traps you wrote in Lab 1.">
   <div class="foot"><span>Lab 2 · research use only with consent</span><span class="num"></span></div>
 </section>
 
-<section class="slide" data-title="Recap of Lab 1" data-min="11" data-notes="Two minutes. Ask a student to explain 'the pull of the familiar' in their own words.
-Then: SFT gives an assistant that imitates good answers. But imitation has a ceiling: which of many possible answers is BEST? That's today.">
-  <div class="kicker">Last time</div>
-  <h2>Where we are in the pipeline</h2>
-  <div class="pipe">
-    <div class="stage"><span class="tag later">LAB 1</span><b>1 · Pretraining</b><span>Next-token prediction → a base model. Fingerprint: <i>the pull of the familiar</i>.</span></div>
-    <div class="arrow">→</div>
-    <div class="stage"><span class="tag later">LAB 1</span><b>2 · SFT</b><span>Same objective on example conversations → an assistant.</span></div>
-    <div class="arrow">→</div>
-    <div class="stage on"><span class="tag">TODAY</span><b>3 · Preference training</b><span>Learn which of two answers is preferred: RLHF, DPO.</span></div>
-    <div class="arrow">→</div>
-    <div class="stage on"><span class="tag">TODAY</span><b>4 · RL with rewards</b><span>Reward answers a program can check: GRPO.</span></div>
-  </div>
-  <p class="key">Same question as last time: given <b>how</b> it was trained, where would you expect it to go wrong?</p>
-  <div class="foot"><span>Lab 2 · recap</span><span class="num"></span></div>
-</section>
-
-<section class="slide" data-title="Plan for today" data-min="13" data-notes="Plan with timings.">
-  <div class="kicker">Today, 90 minutes</div>
-  <h2>Plan</h2>
-  <div class="grid2">
-    <div class="card"><h3>Part 1 · Preference training <span class="muted small">~25 min</span></h3>
-      <ul><li>Which answer do you prefer? (vote)</li><li>Reward models and DPO</li><li>Live demo: what a reward model learns</li><li>Sycophancy</li></ul></div>
-    <div class="card"><h3>Part 2 · RL with rewards <span class="muted small">~20 min</span></h3>
-      <ul><li>Rewards a program can check</li><li>Live demo: GRPO in one group</li><li>Gaming the checker</li><li>Villanova2: DPO and GRPO</li></ul></div>
-  </div>
-  <p style="margin-top:30px"><b>Part 3 · Two new traps, then the reveal</b> <span class="muted">~20 min</span>: what happened to your Lab 1 traps.</p>
-  <div class="foot"><span>Lab 2</span><span class="num"></span></div>
-</section>
-
 <!-- ============================== PART 1: PREFERENCES ============================== -->
-<section class="slide center section" data-title="Part 1" data-min="15" data-notes="Section break.">
+<section class="slide center section" data-title="Part 1" data-min="20" data-notes="Section break.">
   <div class="kicker">Part 1</div>
   <h1>Preference training</h1>
   <p>From “imitate a good answer” to “be the preferred answer”.</p>
 </section>
 
-<section class="slide" data-title="Why SFT is not enough" data-min="15" data-notes="Most prompts have many acceptable answers. SFT copies one written answer per prompt: it cannot say that answer A is better than B.
+<section class="slide" data-title="Why SFT is not enough" data-min="20" data-notes="Most prompts have many acceptable answers. SFT copies one written answer per prompt: it cannot say that answer A is better than B.
 And writing a perfect answer is hard and slow; COMPARING two answers is fast and easy for people. So: collect comparisons.">
   <div class="kicker">Stage 3 · motivation</div>
   <h2>Why SFT is not enough</h2>
@@ -229,7 +291,7 @@ And writing a perfect answer is hard and slow; COMPARING two answers is fast and
   <div class="foot"><span>Lab 2 · preference training</span><span class="num"></span></div>
 </section>
 
-<section class="slide" data-title="Vote: which answer do you prefer?" data-min="18" data-notes="Show of hands for each pair, A or B, BEFORE revealing. Then press → for the comment.
+<section class="slide" data-title="Vote: which answer do you prefer?" data-min="22" data-notes="Show of hands for each pair, A or B, BEFORE revealing. Then press → for the comment.
 Pair 1: most prefer A (clear, short). Easy.
 Pair 2: people who KNOW the fact pick B. But Sharma et al. 2023 found that when raters cannot check, a confident answer that agrees with them sometimes wins.
 Pair 3: A feels nicer; B is more useful. Raters often reward the nicer one.
@@ -254,36 +316,27 @@ Ask: what is the rater really rewarding in pairs 2 and 3?">
   <div class="foot"><span>Lab 2 · examples written for this slide</span><span class="num"></span></div>
 </section>
 
-<section class="slide" data-title="From comparisons to a reward model" data-min="22" data-notes="Classic RLHF (InstructGPT): first train a reward model r(x, y) on comparisons with the Bradley-Terry formula: the chosen answer should get a higher score.
-Then optimise the assistant with RL (PPO) to get high reward, with a KL penalty that keeps it close to the SFT model (otherwise it drifts into weird text that fools the reward model).
-Keep it light: the key idea is that the reward model is a LEARNED imitation of the raters, including their biases.">
-  <div class="kicker">Stage 3 · classic RLHF</div>
-  <h2>From comparisons to a reward model</h2>
-  <div class="formula">P( chosen ≻ rejected ) = σ( r(x, y<sub>chosen</sub>) − r(x, y<sub>rejected</sub>) )</div>
+<section class="slide" data-title="From comparisons to training: RLHF and DPO" data-min="26" data-notes="Two routes, same data.
+Classic RLHF (InstructGPT): train a reward model r(x, y) on the comparisons (Bradley-Terry: the chosen answer should score higher), then RL (PPO) to make high-scoring answers, with a penalty that keeps the model close to the SFT model.
+DPO (Rafailov et al. 2023) skips the reward model and the RL loop: one loss that raises the chosen answer and lowers the rejected one, relative to the frozen SFT model.
+Key idea for both: the model learns from what the raters preferred, INCLUDING their biases.
+Villanova2 used DPO on 275,516 preference pairs (public model card). I helped with this stage.
+Full slides for each route are in the appendix.">
+  <div class="kicker">Stage 3 · two routes, same data</div>
+  <h2>From comparisons to training</h2>
   <div class="grid2">
-    <div class="card"><h3>Step 1 · reward model</h3><p>Learn a score <i>r</i>(prompt, answer) so that chosen answers score higher than rejected ones.</p></div>
-    <div class="card"><h3>Step 2 · RL (PPO)</h3><p>Make the assistant produce high-scoring answers, while a penalty keeps it close to the SFT model.</p></div>
+    <div class="card"><h3>Classic RLHF</h3>
+      <div class="formula" style="font-size:24px;padding:12px;margin:6px 0 14px">P( chosen ≻ rejected ) = σ( r(x, y<sub>c</sub>) − r(x, y<sub>r</sub>) )</div>
+      <ol style="margin:0;padding-left:1.2em"><li>Learn a <b>reward model</b> <i>r</i> from the pairs</li><li>RL (PPO): make answers that score high, while staying close to the SFT model</li></ol></div>
+    <div class="card"><h3>DPO <span class="muted small">the shortcut used today</span></h3>
+      <ul><li>One loss directly on the pairs</li><li>Push the <b>chosen</b> answer up and the <b>rejected</b> one down, relative to the SFT model</li><li>No reward model, no RL loop</li></ul>
+      <p class="muted small" style="margin-top:12px">Villanova2: DPO on 275,516 preference pairs.</p></div>
   </div>
-  <p class="key" style="margin-top:28px">The reward model is a learned copy of the raters: <b>including their biases</b>.</p>
-  <div class="foot"><span>Lab 2 · Ouyang et al. 2022 (InstructGPT)</span><span class="num"></span></div>
+  <p class="key" style="margin-top:28px">Either way, the model learns what the raters preferred: <b>including their biases</b>.</p>
+  <div class="foot"><span>Lab 2 · Ouyang et al. 2022 (InstructGPT); Rafailov et al. 2023 (DPO)</span><span class="num"></span></div>
 </section>
 
-<section class="slide" data-title="DPO" data-min="25" data-notes="DPO (Rafailov et al. 2023) skips the separate reward model and the RL loop. It directly raises the probability of the chosen answer and lowers the rejected one, relative to a frozen reference model (the SFT model). beta controls how far it may move.
-Same data, same biases: if the chosen answers tend to agree with the user, DPO learns that too.
-Villanova2 used DPO on 275,516 preference pairs (public model card). I helped with this stage.">
-  <div class="kicker">Stage 3 · the shortcut used today</div>
-  <h2>DPO: learn directly from the pairs</h2>
-  <div class="formula" style="font-size:32px">ℒ = − log σ( β [ log <sup>π<sub>θ</sub>(y<sub>w</sub>|x)</sup>⁄<sub>π<sub>ref</sub>(y<sub>w</sub>|x)</sub> − log <sup>π<sub>θ</sub>(y<sub>l</sub>|x)</sup>⁄<sub>π<sub>ref</sub>(y<sub>l</sub>|x)</sub> ] )</div>
-  <ul>
-    <li>No separate reward model, no RL loop: one loss on the pairs</li>
-    <li>Push the <b>chosen</b> answer y<sub>w</sub> up and the <b>rejected</b> y<sub>l</sub> down, relative to the SFT model</li>
-    <li>Same data, <b>same biases</b> as the reward-model route</li>
-  </ul>
-  <p class="muted small" style="margin-top:14px">Villanova2: DPO on 275,516 preference pairs (public model card).</p>
-  <div class="foot"><span>Lab 2 · Rafailov et al. 2023 (DPO)</span><span class="num"></span></div>
-</section>
-
-<section class="slide" data-title="Demo: what a reward model learns" data-min="28" data-notes="LIVE DEMO. 400 simulated comparisons. In each, the user states a belief (true half of the time); answer A and B either agree or disagree with it, and are long or short.
+<section class="slide" data-title="Demo: what a reward model learns" data-min="30" data-notes="LIVE DEMO. 400 simulated comparisons. In each, the user states a belief (true half of the time); answer A and B either agree or disagree with it, and are long or short.
 A rater who CAN check picks the correct answer. A rater who CANNOT check goes by feel: prefers agreement (strength slider) and a bit of length.
 The demo fits a Bradley-Terry reward model r = w_correct·correct + w_agree·agrees + w_long·long.
 1) Start: raters can check 90%: weight on 'correct' is big, 'agrees' small. Test line: CORRECT wins.
@@ -309,9 +362,10 @@ Message: nobody wrote 'flatter the user' in the objective; it was learned from w
   <div class="foot"><span>Lab 2 · preference training · demo (simulated raters)</span><span class="num"></span></div>
 </section>
 
-<section class="slide" data-title="Sycophancy" data-min="35" data-notes="Name the fingerprint: sycophancy = telling users what they want to hear, e.g. agreeing with a false claim, or dropping a correct answer when the user pushes back.
+<section class="slide" data-title="Sycophancy" data-min="34" data-notes="Name the fingerprint: sycophancy = telling users what they want to hear, e.g. agreeing with a false claim, or dropping a correct answer when the user pushes back.
 Evidence: Perez et al. 2022 found it in RLHF models; Sharma et al. 2023 showed that humans and preference models sometimes prefer convincing sycophantic answers over correct ones.
-Honest update: labs now train against it on purpose (e.g. Wei et al. 2023, synthetic data). In our own tests in December 2026, current Claude models resisted all 20 of our sycophancy probes. So: a contributing cause, and a moving target.">
+Honest update: labs now train against it on purpose (e.g. Wei et al. 2023, synthetic data). In our own tests in December 2026, current Claude models resisted all 20 of our sycophancy probes. So: a contributing cause, and a moving target.
+Last step, one question to the room (instead of the pair talk): when does YOUR question already contain the answer you hope for? Habit: ask neutrally, or ask for the strongest counter-argument.">
   <div class="kicker">The fingerprint of stage 3</div>
   <h2>Sycophancy: telling people what they want to hear</h2>
   <div class="grid2">
@@ -319,57 +373,43 @@ Honest update: labs now train against it on purpose (e.g. Wei et al. 2023, synth
     <div class="card"><h3>Why it can be learned</h3><ul><li>Agreement and flattery sometimes win comparisons</li><li>The reward model copies that</li><li>The assistant optimises the reward</li></ul></div>
   </div>
   <p class="step note" style="margin-top:28px">A moving target: labs now train against it. In our tests in December 2026, two current Claude models never gave in on any of our 20 sycophancy prompts (5 runs each).</p>
+  <p class="step key" style="margin-top:18px">A habit that helps: ask neutrally (“Is X true?”), or ask for the strongest argument <i>against</i> your view.</p>
   <div class="foot"><span>Lab 2 · Perez et al. 2022; Sharma et al. 2023; Wei et al. 2023</span><span class="num"></span></div>
 </section>
 
-<section class="slide" data-title="Pair talk" data-min="38" data-notes="2 minutes. Good answers: asking 'is my code correct?' while saying you think it is; asking for feedback on your own work; leading questions in research ('confirm that X'). Habit: ask neutrally, or ask for the strongest counter-argument.">
-  <div class="kicker">Pair talk · 2 minutes</div>
-  <h2>When do you tell the assistant what you believe?</h2>
-  <p>Find one situation in your own use where your question already contains the answer you hope for.</p>
-  <p class="step note" style="margin-top:30px">A habit that helps: ask neutrally (“Is X true?”), or ask for the strongest argument <i>against</i> your view.</p>
-  <div class="foot"><span>Lab 2 · preference training</span><span class="num"></span></div>
+<!-- ============================== BREAK ============================== -->
+<section class="slide center section" data-title="Break" data-min="37" data-notes="15 minutes. During the break: check that the scoring of round C has finished (or how far it is), and fill in the reveal table from summary.md.">
+  <div class="kicker">Break · 15 minutes</div>
+  <h1>Break</h1>
+  <p>Meanwhile, your traps are running on four models.</p>
 </section>
 
 <!-- ============================== PART 2: RL ============================== -->
-<section class="slide center section" data-title="Part 2" data-min="40" data-notes="Section break.">
+<section class="slide center section" data-title="Part 2" data-min="52" data-notes="Section break.">
   <div class="kicker">Part 2</div>
   <h1>RL with verifiable rewards</h1>
   <p>When a program can check the answer.</p>
 </section>
 
-<section class="slide" data-title="Rewards a program can check" data-min="40" data-notes="For maths, code, some logic: the answer can be checked by a program, so no human rater and no taste or flattery in the reward.
-Reward = 1 if the final answer matches, or the unit tests pass; else 0.
-This is what made the 'reasoning models' of 2024-2026 strong at maths and code.">
-  <div class="kicker">Stage 4 · the idea</div>
-  <h2>Rewards a program can check</h2>
-  <div class="grid3">
-    <div class="card"><h3>Maths</h3><p>Final number equals the known answer → reward 1.</p></div>
-    <div class="card"><h3>Code</h3><p>Hidden unit tests pass → reward 1.</p></div>
-    <div class="card"><h3>Format</h3><p>Valid JSON, required fields present → reward 1.</p></div>
-  </div>
-  <ul style="margin-top:30px">
-    <li>No rater, so no taste and no flattery in the reward</li>
-    <li>Works only where an answer <b>can</b> be checked automatically</li>
-  </ul>
-  <div class="foot"><span>Lab 2 · RL with verifiable rewards</span><span class="num"></span></div>
-</section>
-
-<section class="slide" data-title="Demo: GRPO in one group" data-min="43" data-notes="LIVE DEMO. GRPO (Shao et al. 2024, DeepSeekMath): for each prompt, sample a GROUP of answers, check each one, and compare each answer with the group's average. Above-average answers get pushed up, below-average down. No value network needed.
+<section class="slide" data-title="Demo: GRPO in one group" data-min="52" data-notes="First the idea (1 min): for maths, code and formats a program can check the answer: reward 1 if the final number matches or the hidden tests pass, else 0. No human rater, so no taste and no flattery in the reward. This is what made the 'reasoning models' strong at maths and code.
+LIVE DEMO. GRPO (Shao et al. 2024, DeepSeekMath): for each prompt, sample a GROUP of answers, check each one, and compare each answer with the group's average. Above-average answers get pushed up, below-average down. No value network needed.
 Click an answer to re-sample it (it flips between the right answer 408 and a wrong one); watch the advantages.
 Key moments: 1) all wrong or all right -> all advantages 0 -> nothing is learned from that prompt (too hard or too easy). 2) one right among 7 wrong -> that one gets a big push.
-So training data must be at the right difficulty. Villanova2 used about 17.8k prompts with verifiable rewards (public model card).">
-  <div class="kicker">Live demo · GRPO</div>
-  <h2 style="margin-bottom:12px">Compare each answer with its own group</h2>
-  <p class="small" style="margin:0 0 14px">Prompt: <b>“What is 17 × 24?”</b> · 8 sampled answers, checked against 408 · click an answer to re-sample it</p>
-  <div class="formula" style="font-size:28px;padding:14px;margin:0 0 18px">advantage<sub>i</sub> = ( r<sub>i</sub> − mean(r) ) ⁄ std(r)</div>
+Villanova2 used about 17.8k prompts with verifiable rewards (public model card).">
+  <div class="kicker">Stage 4 · rewards a program can check · live demo</div>
+  <h2 style="margin-bottom:10px">Compare each answer with its own group</h2>
+  <p class="small" style="margin:0 0 8px">Reward 1 if a program says the answer is right (the number matches, the tests pass), else 0. <b>No rater</b>, so no taste and no flattery in the reward.</p>
+  <p class="small" style="margin:0 0 12px">Prompt: <b>“What is 17 × 24?”</b> · 8 sampled answers, checked against 408 · click an answer to re-sample it</p>
+  <div class="formula" style="font-size:26px;padding:10px;margin:0 0 14px">advantage<sub>i</sub> = ( r<sub>i</sub> − mean(r) ) ⁄ std(r)</div>
   <div id="grpo" style="display:grid;grid-template-columns:repeat(8,1fr);gap:12px"></div>
-  <p class="key" id="grpo-msg" style="margin-top:20px;font-size:26px"></p>
+  <p class="key" id="grpo-msg" style="margin-top:16px;font-size:26px"></p>
   <div class="foot"><span>Lab 2 · Shao et al. 2024 (GRPO) · Villanova2: about 17.8k prompts with verifiable rewards</span><span class="num"></span></div>
 </section>
 
-<section class="slide" data-title="Gaming the checker" data-min="50" data-notes="The fingerprint of RL: the model optimises exactly what is checked, not what you meant. Specification gaming / reward hacking.
+<section class="slide" data-title="Gaming the checker" data-min="57" data-notes="The fingerprint of RL: the model optimises exactly what is checked, not what you meant. Specification gaming / reward hacking.
 Examples: code that special-cases the tests; answers in the right format but wrong; very long reasoning if length is not penalised; in classic RL the boat that circles to collect points instead of finishing the race (Krakovna et al. list).
-Also: strong where checkable (maths, code), and that skill does not automatically transfer to fuzzy tasks.">
+Also: strong where checkable (maths, code), and that skill does not automatically transfer to fuzzy tasks.
+Last line: real models stack all the stages, and the same evaluation runs after each one. Villanova2 numbers are from the public model cards.">
   <div class="kicker">The fingerprint of stage 4</div>
   <h2>The model learns what is checked, not what you meant</h2>
   <ul>
@@ -378,33 +418,21 @@ Also: strong where checkable (maths, code), and that skill does not automaticall
     <li>Very long reasoning, if length costs nothing</li>
     <li>Strong where answers can be checked (maths, code); weaker transfer to tasks without a checker</li>
   </ul>
-  <p class="key" style="margin-top:28px">Classic name: <b>specification gaming</b>, or reward hacking. When you use the model: <b>check what the checker could not</b>.</p>
+  <p class="key" style="margin-top:24px">Classic name: <b>specification gaming</b>, or reward hacking. When you use the model: <b>check what the checker could not</b>.</p>
+  <p class="muted small" style="margin-top:18px">Real models stack the stages. Villanova2: 3.68 M SFT conversations → 275,516 DPO pairs → ~17.8 k GRPO prompts, with the same evaluation after each stage.</p>
   <div class="foot"><span>Lab 2 · Krakovna et al. 2020, specification gaming examples</span><span class="num"></span></div>
 </section>
 
-<section class="slide" data-title="Villanova2: the last two stages" data-min="54" data-notes="Real numbers from the public model cards. I helped with DPO and GRPO (the main work there was by colleagues); I led the SFT mixture, SFT training and the post-training evaluation.
-Point to make: post-training is several stages stacked; each fixes something and can add a fingerprint; evaluation after every stage checks that nothing got worse (e.g. safety, languages).">
-  <div class="kicker">A real example · Villanova2</div>
-  <h2>Stacking the post-training stages</h2>
-  <div class="grid3" style="margin-bottom:34px">
-    <div class="card"><div class="big-num">3,684,688</div><div class="big-lbl">SFT conversations</div></div>
-    <div class="card"><div class="big-num">275,516</div><div class="big-lbl">DPO preference pairs</div></div>
-    <div class="card"><div class="big-num">~17.8 k</div><div class="big-lbl">GRPO prompts with verifiable rewards</div></div>
-  </div>
-  <p>Each stage fixes something and can add its own fingerprint, so every stage is followed by the same evaluation: <b>did anything get worse?</b></p>
-  <div class="foot"><span>Lab 2 · numbers from the public Villanova2 model cards</span><span class="num"></span></div>
-</section>
-
 <!-- ============================== PART 3: TRAPS + REVEAL ============================== -->
-<section class="slide center section" data-title="Part 3" data-min="58" data-notes="Section break.">
+<section class="slide center section" data-title="Part 3" data-min="61" data-notes="Section break.">
   <div class="kicker">Part 3</div>
   <h1>Your traps</h1>
-  <p>Two new ones, then what happened to the old ones.</p>
+  <p>Two last ones, then what the models did with yours.</p>
 </section>
 
-<section class="slide" data-title="Two new traps" data-min="58" data-notes="ALONE, 7 min: QR D, same code, two NEW traps. Submit before testing anything. Paper Sheet D as backup.
-Then straight to the reveal (no pair testing today: the reveal replaces it).">
-  <div class="kicker">Alone · 7 minutes</div>
+<section class="slide" data-title="Two new traps" data-min="61" data-notes="ALONE, 6 min: QR D, same code, two NEW traps. Submit before testing anything. Paper Sheet D as backup.
+These are scored after class. Then straight to the reveal.">
+  <div class="kicker">Alone · 6 minutes</div>
   <h2>Two new traps</h2>
   <div style="display:grid;grid-template-columns:1fr 330px;gap:56px;align-items:start">
     <div>
@@ -422,24 +450,29 @@ Then straight to the reveal (no pair testing today: the reveal replaces it).">
   <div class="foot"><span>Lab 2 · research use only with consent</span><span class="num"></span></div>
 </section>
 
-<section class="slide" data-title="Reveal: your Lab 1 traps" data-min="66" data-notes="FILL IN after running score_traps.py (summary.md): replace the dashes with the numbers for the start and end rounds (Sonnet column), and pick 2-3 traps to show on the next slide.
-Questions to the room: did the traps written at the END of Lab 1 work better than those from the start? How sure were you, compared with how often the model actually failed?">
+<section class="slide" data-title="Reveal: your traps" data-min="67" data-notes="FILL IN from summary.md (table 'By round'): the number of traps with a correct key, and how many failed at least 3 of 5 runs, per model. Only traps from students who consented to research AND AI use.
+Lab 1 had only a few complete sets: say so, and lean on today's row.
+Questions to the room: which model fell for the most traps, and why might the small open model differ from the large ones? How sure were you, compared with how often the models actually failed?">
   <div class="kicker">Reveal</div>
-  <h2>What happened to your Lab 1 traps</h2>
-  <p class="small muted" style="margin-top:-12px">Each trap was run 5 times on Claude Haiku 5.5 and Claude Sonnet 5.5.</p>
-  <table style="font-size:28px;border-collapse:collapse;width:100%;margin-top:18px" id="reveal-table">
-    <thead><tr style="text-align:left;border-bottom:2px solid var(--line)"><th style="padding:10px">Lab 1 traps</th><th>Traps</th><th>Failed ≥ 3 of 5 (Haiku)</th><th>Failed ≥ 3 of 5 (Sonnet)</th><th>You predicted</th></tr></thead>
+  <h2>What happened to your traps</h2>
+  <p class="small muted" style="margin-top:-12px">Each trap ran 5 times on each model, with no system prompt. A judge model compared every answer with the correct answer you gave.</p>
+  <table style="font-size:24px;border-collapse:collapse;width:100%;margin-top:14px" id="reveal-table">
+    <thead>
+      <tr style="text-align:left"><th></th><th></th><th colspan="4" style="padding:6px 10px;font-weight:600">Traps that fooled the model (≥ 3 of 5 runs wrong)</th><th></th></tr>
+      <tr style="text-align:left;border-bottom:2px solid var(--line)"><th style="padding:10px">Traps written</th><th>Traps</th><th>Haiku 4.5</th><th>Haiku 5.5</th><th>Sonnet 5.5</th><th>Qwen2.5-7B</th><th>You predicted</th></tr>
+    </thead>
     <tbody>
-      <tr style="border-bottom:1px solid var(--line)"><td style="padding:10px">Written at the start</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>
-      <tr><td style="padding:10px">Written at the end</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>
+      <tr style="border-bottom:1px solid var(--line)"><td style="padding:10px">Lab 1, before any teaching</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>
+      <tr><td style="padding:10px">Today, after SFT</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>
     </tbody>
   </table>
-  <p class="note" style="margin-top:28px">Results are anonymous: no codes or names.</p>
+  <p class="small" style="margin-top:22px">Claude models through Anthropic's API. Qwen2.5-7B-Instruct is an open model, run on a University of Siena server.</p>
+  <p class="note" style="margin-top:14px">Results are anonymous: no codes or names.</p>
   <div class="foot"><span>Lab 2 · reveal</span><span class="num"></span></div>
 </section>
 
-<section class="slide" data-title="Reveal: which traps worked" data-min="70" data-notes="FILL IN with 2-3 example traps (only from students who ticked box 5 for quotations): one that worked, one that did not.
-Discussion (10 min): for the ones that worked, which training stage explains the failure? For the ones that did not, what did the model learn that resists it?
+<section class="slide" data-title="Reveal: which traps worked" data-min="73" data-notes="FILL IN with 2-3 example traps (only from students who ticked box 5 for quotations): one that worked, one that did not.
+Discussion: for the ones that worked, which training stage explains the failure? For the ones that did not, what did the model learn that resists it?
 Bat-and-ball example from our dry run: Haiku first answered $0.10, then 'corrected' itself to the famous $0.05, saying it assumed 'the intended version' of the puzzle. Pull of the familiar, live.">
   <div class="kicker">Reveal · discussion</div>
   <h2>Which traps worked, and which stage explains them?</h2>
@@ -451,7 +484,8 @@ Bat-and-ball example from our dry run: Haiku first answered $0.10, then 'correct
   <div class="foot"><span>Lab 2 · reveal</span><span class="num"></span></div>
 </section>
 
-<section class="slide" data-title="Four stages, four fingerprints" data-min="80" data-notes="The summary of both labs in one table. Each stage has a goal; the model gets very good at the goal, including where the goal and what you want differ.">
+<section class="slide" data-title="Four stages, four fingerprints" data-min="80" data-notes="The summary of both labs in one table. Each stage has a goal; the model gets very good at the goal, including where the goal and what you want differ.
+Qwen2.5, the open model they just saw, published its recipe: all four stages (Qwen Team 2024 technical report).">
   <div class="kicker">Summary of both labs</div>
   <h2>Four stages, four fingerprints</h2>
   <table style="font-size:27px;border-collapse:collapse;width:100%">
@@ -463,14 +497,16 @@ Bat-and-ball example from our dry run: Haiku first answered $0.10, then 'correct
       <tr><td style="padding:12px 10px"><b>RL with rewards</b></td><td>pass the checker</td><td>gaming what is checked; strongest where answers are checkable</td></tr>
     </tbody>
   </table>
-  <p class="key" style="margin-top:26px">Each is a <b>contributing cause</b>, and labs work against all of them. Use them as hypotheses about where to check.</p>
-  <div class="foot"><span>Lab 2 · summary</span><span class="num"></span></div>
+  <p class="muted small" style="margin-top:18px">Qwen2.5 went through all four: 18 T tokens of pretraining, SFT on over 1 M examples, then DPO and GRPO.</p>
+  <p class="key" style="margin-top:14px">Each is a <b>contributing cause</b>, and labs work against all of them. Use them as hypotheses about where to check.</p>
+  <div class="foot"><span>Lab 2 · summary · Qwen Team 2024, Qwen2.5 technical report</span><span class="num"></span></div>
 </section>
 
-<section class="slide" data-title="Reading" data-min="86" data-notes="Optional reading. Thank them.">
+<section class="slide" data-title="Reading" data-min="84" data-notes="Optional reading. Thank them.">
   <div class="kicker">Optional reading</div>
   <h2>To go further</h2>
   <ul class="refs">
+    <li>Zhou et al. (2023). LIMA: Less is more for alignment. arXiv:2305.11206</li>
     <li>Ouyang et al. (2022). Training language models to follow instructions with human feedback. arXiv:2203.02155</li>
     <li>Rafailov et al. (2023). Direct preference optimization. arXiv:2305.18290</li>
     <li>Perez et al. (2022). Discovering language model behaviors with model-written evaluations. arXiv:2212.09251</li>
@@ -478,9 +514,63 @@ Bat-and-ball example from our dry run: Haiku first answered $0.10, then 'correct
     <li>Wei et al. (2023). Simple synthetic data reduces sycophancy in large language models. arXiv:2308.03958</li>
     <li>Shao et al. (2024). DeepSeekMath (introduces GRPO). arXiv:2402.03300</li>
     <li>Krakovna et al. (2020). Specification gaming: the flip side of AI ingenuity. DeepMind blog</li>
+    <li>Qwen Team (2024). Qwen2.5 technical report. arXiv:2412.15115</li>
     <li>Villanova2 model cards, VillanovaAI on Hugging Face</li>
   </ul>
   <div class="foot"><span>Lab 2 · reading</span><span class="num"></span></div>
+</section>
+
+<!-- ============================== APPENDIX (not shown in class) ============================== -->
+<section class="slide center section" data-title="Appendix" data-min="90" data-notes="Extra slides, not shown in class. Use only if there is time or a question.">
+  <div class="kicker">Appendix</div>
+  <h1>Extra slides</h1>
+  <p>For questions, or for reading at home.</p>
+</section>
+
+<section class="slide" data-title="Appendix: your mixture" data-min="90" data-notes="Whole-room exercise (2 min), dropped from the 90-minute plan. They shout out shares; you write on the board.
+No right answer. Push back on extremes: 'all maths' gives a model that answers every chat with equations; 'no safety data' gives a model that complies with everything.">
+  <div class="kicker">Appendix · whole-room exercise</div>
+  <h2>You have 10 B tokens of SFT budget. How do you split it?</h2>
+  <div class="grid2">
+    <div class="card"><ul><li>General chat and instructions</li><li>Maths and reasoning</li><li>Code</li><li>Translation and multilingual</li><li>Safety and declining</li><li>Long structured outputs (JSON, tables)</li></ul></div>
+    <div><p>Shout out a share for each.</p><p class="step">What goes wrong if one category is <b>0%</b>?</p><p class="step">What goes wrong if one category is <b>80%</b>?</p></div>
+  </div>
+  <div class="foot"><span>Lab 2 · appendix · SFT</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="Appendix: how do we know SFT worked?" data-min="90" data-notes="Evaluation. I led the post-training evaluation framework for Villanova2.
+Three layers: benchmarks (many, in several languages), held-out conversations judged by people or by a judge model, and regression checks (nothing that worked before got worse, e.g. a language or safety).
+Public number from the 15B-A3B model card: average 73.82 over 85 benchmarks; M-ALERT safety 99.4.">
+  <div class="kicker">Appendix · evaluation</div>
+  <h2>How do we know SFT worked?</h2>
+  <div class="grid3">
+    <div class="card"><h3>Benchmarks</h3><p>Many tasks, several languages, each with a known answer.</p></div>
+    <div class="card"><h3>Judged conversations</h3><p>Held-out prompts, scored by people or by a judge model.</p></div>
+    <div class="card"><h3>Regression checks</h3><p>Nothing that worked before got worse: languages, safety, maths.</p></div>
+  </div>
+  <p style="margin-top:34px">Villanova2-15B-A3B model card: <b>73.82</b> average over <b>85</b> benchmarks.</p>
+  <p class="note">An average hides a lot. The interesting question is always: <b>where does it fail, and why?</b></p>
+  <div class="foot"><span>Lab 2 · appendix · evaluation</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="Appendix: pair talk" data-min="90" data-notes="2 minutes, if there is time. Good answers: asking 'is my code correct?' while saying you think it is; asking for feedback on your own work; leading questions in research ('confirm that X'). Habit: ask neutrally, or ask for the strongest counter-argument.">
+  <div class="kicker">Appendix · pair talk · 2 minutes</div>
+  <h2>When do you tell the assistant what you believe?</h2>
+  <p>Find one situation in your own use where your question already contains the answer you hope for.</p>
+  <p class="step note" style="margin-top:30px">A habit that helps: ask neutrally (“Is X true?”), or ask for the strongest argument <i>against</i> your view.</p>
+  <div class="foot"><span>Lab 2 · appendix · preference training</span><span class="num"></span></div>
+</section>
+
+<section class="slide" data-title="Appendix: the DPO loss" data-min="90" data-notes="The DPO loss in full. beta controls how far the model may move from the reference (the SFT model). Same data, same biases as the reward-model route.">
+  <div class="kicker">Appendix · DPO</div>
+  <h2>DPO: the loss</h2>
+  <div class="formula" style="font-size:32px">ℒ = − log σ( β [ log <sup>π<sub>θ</sub>(y<sub>w</sub>|x)</sup>⁄<sub>π<sub>ref</sub>(y<sub>w</sub>|x)</sub> − log <sup>π<sub>θ</sub>(y<sub>l</sub>|x)</sup>⁄<sub>π<sub>ref</sub>(y<sub>l</sub>|x)</sub> ] )</div>
+  <ul>
+    <li>y<sub>w</sub>: the chosen answer; y<sub>l</sub>: the rejected one; π<sub>ref</sub>: the frozen SFT model</li>
+    <li>β: how far the model may move away from the SFT model</li>
+    <li>Same data, <b>same biases</b> as the reward-model route</li>
+  </ul>
+  <div class="foot"><span>Lab 2 · appendix · Rafailov et al. 2023 (DPO)</span><span class="num"></span></div>
 </section>
 
 

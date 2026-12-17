@@ -8,7 +8,7 @@ They are part of the MSc course *Language Processing Technologies* at the Univer
 | | Topic | Slides (open in any browser, phone included) | Code |
 |---|---|---|---|
 | **Lab 1** | Pretraining and supervised fine-tuning (SFT) | [Open the Lab 1 slides](https://kamyarzeinalipour.github.io/lpt-llm-labs/lab1-pretraining-sft/slides.html) | [`code/lab1`](code/lab1) |
-| **Lab 2** | Preference training (reward models, DPO) and RL with verifiable rewards (GRPO) | [Open the Lab 2 slides](https://kamyarzeinalipour.github.io/lpt-llm-labs/lab2-preference-rl/slides.html) | [`code/lab2`](code/lab2) |
+| **Lab 2** | The end of SFT, preference training (reward models, DPO) and RL with verifiable rewards (GRPO) | [Open the Lab 2 slides](https://kamyarzeinalipour.github.io/lpt-llm-labs/lab2-preference-rl/slides.html) | [`code/lab2`](code/lab2) |
 
 ## What you will learn
 
@@ -71,16 +71,19 @@ They also run on a free Google Colab notebook. See [`code/README.md`](code/READM
 | 61–79 | Two new traps, then all four tested in pairs |
 | 80–90 | Take-aways, next lab, reading |
 
-## Lab 2 at a glance (90 min)
+## Lab 2 at a glance (90 min, with a 15-minute break)
 
 | Min | Part |
 |---|---|
-| 0–11 | Two traps, before any teaching |
-| 11–15 | Recap of Lab 1, plan |
-| 15–40 | **Preference training**: a vote on answer pairs, reward models, DPO, live reward-model demo, sycophancy, pair talk |
-| 40–58 | **RL with verifiable rewards**: checkable rewards, live GRPO demo, gaming the checker, Villanova2's stacked post-training |
-| 58–80 | Two new traps, then what happened to the Lab 1 traps |
-| 80–90 | Four stages, four fingerprints; reading |
+| 0–4 | Recap of Lab 1, plan |
+| 4–12 | **SFT, continued**: what SFT examples look like, the Villanova2 mixture, what SFT changes and what it does not |
+| 12–20 | Each student writes two traps |
+| 20–37 | **Preference training**: a vote on answer pairs, RLHF and DPO, live reward-model demo, sycophancy |
+| 37–52 | Break |
+| 52–61 | **RL with verifiable rewards**: live GRPO demo, gaming the checker, stacking the stages |
+| 61–67 | Two last traps |
+| 67–80 | Reveal: how four models (three Claude models and the open Qwen2.5-7B) answered the traps |
+| 80–85 | Four stages, four fingerprints; reading |
 
 The traps are used for research only from students who sign the consent form.
 
