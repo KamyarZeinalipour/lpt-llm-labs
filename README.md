@@ -65,10 +65,9 @@ They also run on a free Google Colab notebook. See [`code/README.md`](code/READM
 | Min | Part |
 |---|---|
 | 0–11 | Each student writes two "traps": prompts they expect an AI assistant to get wrong |
-| 11–16 | Why this lab, the four-stage pipeline, today's plan |
-| 16–41 | **Pretraining**: "be the language model" game, the objective, live counting-LM demo, base models, *the pull of the familiar*, pair talk |
-| 41–61 | **SFT**: chat template and loss mask (live), SFT data, the Villanova2 mixture, a mixture exercise, what SFT changes and what it does not, evaluation |
-| 61–79 | Two new traps, then all four tested in pairs |
+| 11–18 | Why this lab, the four-stage pipeline, today's plan |
+| 18–63 | **Pretraining**: "be the language model" game, the objective, live counting-LM demo, base models, *the pull of the familiar*, pair talk |
+| 63–80 | **SFT**: from base model to assistant, chat template and loss mask (live). SFT continues at the start of Lab 2 |
 | 80–90 | Take-aways, next lab, reading |
 
 ## Lab 2 at a glance (90 min, with a 15-minute break)

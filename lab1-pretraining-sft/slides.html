@@ -196,9 +196,9 @@ Today you get the fingerprints of stages 1 and 2.">
   </ul>
 </section>
 
-<section class="slide" data-title="The pipeline" data-min="13" data-notes="Walk left to right. Stress: every modern assistant (GPT, Claude, Gemini, Llama, Mistral, Villanova) follows roughly this pipeline.
+<section class="slide" data-title="The pipeline" data-min="14" data-notes="Walk left to right. Stress: every modern assistant (GPT, Claude, Gemini, Llama, Mistral, Villanova) follows roughly this pipeline.
 Stage 1 is by far the most expensive (weeks to months on thousands of GPUs). Stages 2-4 are much cheaper but change behaviour a lot.
-Today: 1 and 2. Next lab: 3 and 4.
+Today: 1 and the start of 2. Next lab: the rest of 2, then 3 and 4.
 Mention that Villanova2, which I worked on, went through all four stages: so I'll use it as a running example.">
   <div class="kicker">The big picture</div>
   <h2>Four stages from raw text to assistant</h2>
@@ -215,27 +215,27 @@ Mention that Villanova2, which I worked on, went through all four stages: so I'l
   <div class="foot"><span>Lab 1 · pretraining and SFT</span><span class="num"></span></div>
 </section>
 
-<section class="slide" data-title="Plan for today" data-min="15" data-notes="Show the plan with timings so they know it's light. Ends with a pair exercise.">
+<section class="slide" data-title="Plan for today" data-min="17" data-notes="Show the plan with timings so they know it's light. Ends with a pair exercise.">
   <div class="kicker">Today, 90 minutes</div>
   <h2>Plan</h2>
   <div class="grid2">
-    <div class="card"><h3>Part 1 · Pretraining <span class="muted small">~25 min</span></h3>
+    <div class="card"><h3>Part 1 · Pretraining <span class="muted small">~45 min</span></h3>
       <ul><li>Be the language model (game)</li><li>One objective: the next token</li><li>Live demo: a counting language model</li><li>What a base model does</li></ul></div>
-    <div class="card"><h3>Part 2 · SFT <span class="muted small">~20 min</span></h3>
-      <ul><li>From base model to assistant</li><li>Chat templates and the loss mask</li><li>Building an SFT mixture: Villanova2</li><li>What SFT changes and what it does not</li></ul></div>
+    <div class="card"><h3>Part 2 · SFT <span class="muted small">~17 min</span></h3>
+      <ul><li>From base model to assistant</li><li>Chat templates and the loss mask (live)</li><li>More SFT at the start of Lab 2</li></ul></div>
   </div>
-  <p style="margin-top:30px"><b>Part 3 · Two new traps, then test</b> <span class="muted">~18 min</span>: write two more traps, then test all four in pairs.</p>
+  <p style="margin-top:30px"><b>Wrap-up</b> <span class="muted">~10 min</span>: three things to keep, and what comes next.</p>
   <div class="foot"><span>Lab 1 · pretraining and SFT</span><span class="num"></span></div>
 </section>
 
 <!-- ============================== PART 1: PRETRAINING ============================== -->
-<section class="slide center section" data-title="Part 1" data-min="16" data-notes="Section break.">
+<section class="slide center section" data-title="Part 1" data-min="18" data-notes="Section break.">
   <div class="kicker">Part 1</div>
   <h1>Pretraining</h1>
   <p>One objective, a lot of text.</p>
 </section>
 
-<section class="slide" data-title="Game: be the language model" data-min="16" data-notes="Game: read each prefix aloud, let them shout the next word, THEN press → to reveal.
+<section class="slide" data-title="Game: be the language model" data-min="18" data-notes="Game: read each prefix aloud, let them shout the next word, THEN press → to reveal.
 Point at the end: for some prefixes everyone agrees instantly (Once upon a... time). For others there's no agreement (The committee postponed the...).
 Why do you all agree on 'time'? Because you have seen that exact sequence thousands of times. That is exactly what a language model learns: how predictable each continuation is, from how often it was seen.">
   <div class="kicker">Warm-up game</div>
@@ -251,7 +251,7 @@ Why do you all agree on 'time'? Because you have seen that exact sequence thousa
   <div class="foot"><span>Lab 1 · pretraining</span><span class="num"></span></div>
 </section>
 
-<section class="slide" data-title="The objective" data-min="19" data-notes="The whole of pretraining is this one line. Read it in words: for every position t in every text, make the probability of the true next token as high as possible.
+<section class="slide" data-title="The objective" data-min="24" data-notes="The whole of pretraining is this one line. Read it in words: for every position t in every text, make the probability of the true next token as high as possible.
 Tokens: they had the tokenization lecture; just remind them tokens are sub-word pieces, not words.
 Self-supervised: no labels needed, the text is its own label. That is why we can use trillions of tokens.
 Today I'll talk about 'words' in demos for simplicity: same idea with tokens.">
@@ -266,7 +266,7 @@ Today I'll talk about 'words' in demos for simplicity: same idea with tokens.">
   <div class="foot"><span>Lab 1 · pretraining</span><span class="num"></span></div>
 </section>
 
-<section class="slide" data-title="Demo: a counting language model" data-min="22" data-notes="LIVE DEMO. This is a 4-gram model: it looks at up to the last 3 words, counts what followed them in a small training text, and turns counts into probabilities. If that exact 3-word context never occurred, it falls back to 2 words, then 1.
+<section class="slide" data-title="Demo: a counting language model" data-min="29" data-notes="LIVE DEMO. This is a 4-gram model: it looks at up to the last 3 words, counts what followed them in a small training text, and turns counts into probabilities. If that exact 3-word context never occurred, it falls back to 2 words, then 1.
 1) Default prefix 'the early bird catches the' with 10 copies: worm about 77%; the rest is wind, fly, insect (other birds in the training text).
 2) Drag the slider to 0 copies of the proverb: worm disappears; only wind/fly/insect remain.
 3) Drag it up to 40: worm becomes almost certain (93%). Same context, only the frequency changed.
@@ -293,7 +293,7 @@ Message: the probabilities are a mirror of how often things appeared in training
   <div class="foot"><span>Lab 1 · pretraining · demo</span><span class="num"></span></div>
 </section>
 
-<section class="slide" data-title="From counting to Transformers" data-min="29" data-notes="Bridge from the toy to the real thing.
+<section class="slide" data-title="From counting to Transformers" data-min="40" data-notes="Bridge from the toy to the real thing.
 Left: the counting model can only repeat contexts it has literally seen.
 Right: a Transformer shares statistical strength across similar contexts (it generalises), it can use the whole prompt, and it is enormously bigger.
 But the bottom line is the key: SAME objective. So the probabilities of a real LLM are still shaped by how frequent things were in its training data. McCoy et al. call these the 'embers of autoregression'.">
@@ -307,7 +307,7 @@ But the bottom line is the key: SAME objective. So the probabilities of a real L
   <div class="foot"><span>Lab 1 · pretraining · see McCoy et al. 2024, “Embers of autoregression”</span><span class="num"></span></div>
 </section>
 
-<section class="slide" data-title="What goes into pretraining" data-min="31" data-notes="Keep it short. The point is scale and variety, and that data choices are design decisions: filtering, deduplication, mixing languages and code.
+<section class="slide" data-title="What goes into pretraining" data-min="44" data-notes="Keep it short. The point is scale and variety, and that data choices are design decisions: filtering, deduplication, mixing languages and code.
 Villanova was trained from scratch (not continued from someone else's model), so the team made all of these choices. European languages were a priority.
 Ask: what is over-represented on the web? (English, popular topics, famous texts, boilerplate.) That matters for the next slide.">
   <div class="kicker">Stage 1 · data</div>
@@ -327,7 +327,7 @@ Ask: what is over-represented on the web? (English, popular topics, famous texts
   <div class="foot"><span>Lab 1 · pretraining</span><span class="num"></span></div>
 </section>
 
-<section class="slide" data-title="What a base model does" data-min="33" data-notes="Important conceptual point: a base model does not 'answer'. It continues documents.
+<section class="slide" data-title="What a base model does" data-min="48" data-notes="Important conceptual point: a base model does not 'answer'. It continues documents.
 If you give it a question, the most likely continuation on the web might be... more questions (a quiz page, an FAQ list).
 These outputs are illustrative, written for the slide, but this is the typical behaviour; you can see it with any base model.
 This is why we need stage 2.">
@@ -344,7 +344,7 @@ Quiz 3: European capitals (answers on page 2)</div></div>
   <div class="foot"><span>Lab 1 · pretraining</span><span class="num"></span></div>
 </section>
 
-<section class="slide" data-title="The pull of the familiar" data-min="35" data-notes="This is THE mechanism slide for today. Say it slowly.
+<section class="slide" data-title="The pull of the familiar" data-min="52" data-notes="This is THE mechanism slide for today. Say it slowly.
 Two forces act on every next token: (1) what the prompt actually says, (2) what is usually said after text that looks like this.
 Usually they agree, and the prior helps (that's why LLMs are fluent).
 When the prompt looks almost exactly like a very familiar text but differs in one small detail, the two forces disagree. The more familiar the text, the stronger the pull of the usual continuation.
@@ -365,7 +365,7 @@ Caveat to say aloud: this is a contributing cause, not the only cause, and bigge
   <div class="foot"><span>Lab 1 · pretraining</span><span class="num"></span></div>
 </section>
 
-<section class="slide" data-title="Pair talk" data-min="38" data-notes="2-3 minutes in pairs, then collect 3-4 answers.
+<section class="slide" data-title="Pair talk" data-min="58" data-notes="2-3 minutes in pairs, then collect 3-4 answers.
 Good answers: boilerplate code where the API changed; a standard contract clause with one changed number; a well-known recipe with a changed quantity; a textbook proof where one assumption differs; a famous dataset name with a different split.
 Don't steer them towards puzzles or quotes; let them find everyday cases.">
   <div class="kicker">Pair talk · 3 minutes</div>
@@ -377,13 +377,13 @@ Don't steer them towards puzzles or quotes; let them find everyday cases.">
 </section>
 
 <!-- ============================== PART 2: SFT ============================== -->
-<section class="slide center section" data-title="Part 2" data-min="41" data-notes="Section break. 'Now we turn the document-continuer into an assistant.'">
+<section class="slide center section" data-title="Part 2" data-min="63" data-notes="Section break. 'Now we turn the document-continuer into an assistant.'">
   <div class="kicker">Part 2</div>
   <h1>Supervised fine-tuning</h1>
   <p>From document-continuer to assistant.</p>
 </section>
 
-<section class="slide" data-title="SFT in one slide" data-min="41" data-notes="SFT = same loss as pretraining, different data: example conversations, written by people or generated and filtered.
+<section class="slide" data-title="SFT in one slide" data-min="63" data-notes="SFT = same loss as pretraining, different data: example conversations, written by people or generated and filtered.
 Scale is tiny compared with pretraining: millions of conversations vs trillions of tokens.
 What it teaches: the format of a conversation, when to stop, how to follow an instruction, tone, when to refuse.">
   <div class="kicker">Stage 2 · SFT</div>
@@ -402,7 +402,7 @@ What it teaches: the format of a conversation, when to stop, how to follow an in
   <div class="foot"><span>Lab 1 · SFT</span><span class="num"></span></div>
 </section>
 
-<section class="slide" data-title="Chat template and loss mask" data-min="44" data-notes="LIVE: click 'Show the loss mask'.
+<section class="slide" data-title="Chat template and loss mask" data-min="68" data-notes="LIVE: click 'Show the loss mask'.
 A conversation is flattened into ONE token sequence with special tokens marking who speaks. Each model family has its own template; using the wrong one at inference is a classic bug.
 Masked view: grey tokens are context (the model reads them but is not trained to produce them); orange tokens are where the loss is computed. So the model learns to WRITE assistant turns, not user turns.
 Question to the room: what would happen if we also trained on the user turns? (The model would also learn to imitate users; it wastes capacity and can make it continue the dialogue by itself.)">
@@ -415,132 +415,23 @@ Question to the room: what would happen if we also trained on the user turns? (T
   <div class="foot"><span>Lab 1 · SFT</span><span class="num"></span></div>
 </section>
 
-<section class="slide" data-title="What SFT data looks like" data-min="47" data-notes="Three small examples of SFT conversations. Point out the variety: tasks, languages, formats.
-The third one is about declining: SFT is also where a model first learns what to refuse.
-Ask: which kind of example would you need MOST of to make a good assistant for Italian university students?">
-  <div class="kicker">Stage 2 · data</div>
-  <h2>What SFT examples look like</h2>
-  <div class="grid3">
-    <div class="card chat"><div class="u">Maths, English</div><div class="m">User: Solve 3x + 5 = 20.
-
-Assistant: Subtract 5: 3x = 15. Divide by 3: x = 5.</div></div>
-    <div class="card chat"><div class="u">Translation, Italian</div><div class="m">User: Traduci in inglese: "Il seminario è spostato a giovedì."
-
-Assistant: "The seminar has been moved to Thursday."</div></div>
-    <div class="card chat"><div class="u">Declining</div><div class="m">User: Give me the home address of my professor.
-
-Assistant: I can't help find someone's private address. The department page lists office contacts.</div></div>
-  </div>
-  <p class="muted small" style="margin-top:20px">Examples written for this slide.</p>
-  <div class="foot"><span>Lab 1 · SFT</span><span class="num"></span></div>
-</section>
-
-<section class="slide" data-title="Villanova2: an SFT mixture" data-min="49" data-notes="Personal example. I led the SFT data mixture and the SFT training for Villanova2 (and the post-training evaluation framework); DPO and GRPO were mainly others' work, I helped.
-Numbers are from the public model cards.
-The interesting part is the decisions behind the number: how much maths vs chat vs code; how much per language; how to avoid one huge source dominating; how to make sure no benchmark questions leak into training (decontamination); how to check after training that nothing got worse.
-Tell one concrete story from the mixture work here (your choice).">
-  <div class="kicker">A real example · Villanova2</div>
-  <h2>Building an SFT mixture</h2>
-  <div class="grid3" style="margin-bottom:34px">
-    <div class="card"><div class="big-num">3,684,688</div><div class="big-lbl">conversations in the SFT mixture</div></div>
-    <div class="card"><div class="big-num">10.87 B</div><div class="big-lbl">tokens of SFT data</div></div>
-    <div class="card"><div class="big-num">32 B200</div><div class="big-lbl">GPUs for the SFT run</div></div>
-  </div>
-  <h3>The decisions behind the numbers</h3>
-  <ul>
-    <li>How much maths, code, chat, translation, safety?</li>
-    <li>How much per language, so that smaller languages are not drowned out?</li>
-    <li>Decontamination: no benchmark questions inside the training data</li>
-  </ul>
-  <div class="foot"><span>Lab 1 · SFT · numbers from the public Villanova2 model cards (2.4B dense and 15.5B MoE)</span><span class="num"></span></div>
-</section>
-
-<section class="slide" data-title="Exercise: your mixture" data-min="53" data-notes="Quick whole-room exercise (2 min). They shout out shares; you write on the board.
-No right answer. Push back on extremes: 'all maths' gives a model that answers every chat with equations; 'no safety data' gives a model that complies with everything.
-Bridge: whatever you choose, SFT data is small compared with pretraining. Which leads to the next slide.">
-  <div class="kicker">Whole-room exercise · 2 minutes</div>
-  <h2>You have 10 B tokens of SFT budget. How do you split it?</h2>
-  <div class="grid2">
-    <div class="card"><ul><li>General chat and instructions</li><li>Maths and reasoning</li><li>Code</li><li>Translation and multilingual</li><li>Safety and declining</li><li>Long structured outputs (JSON, tables)</li></ul></div>
-    <div><p>Shout out a share for each.</p><p class="step">What goes wrong if one category is <b>0%</b>?</p><p class="step">What goes wrong if one category is <b>80%</b>?</p></div>
-  </div>
-  <div class="foot"><span>Lab 1 · SFT</span><span class="num"></span></div>
-</section>
-
-<section class="slide" data-title="What SFT changes, what it does not" data-min="55" data-notes="Key conceptual slide for Part 2.
-SFT changes BEHAVIOUR (format, style, following instructions) quickly with little data. LIMA showed that ~1,000 well-chosen examples already give a usable assistant: the 'superficial alignment hypothesis' (a hypothesis, debated, but useful).
-Most knowledge, and most of the statistical priors, come from pretraining: SFT data is a tiny fraction of what the model has seen.
-So the pull of the familiar from Part 1 survives SFT. The assistant is still a next-token predictor underneath; SFT only taught it a new kind of document: the helpful answer.">
-  <div class="kicker">Stage 2 · limits</div>
-  <h2>What SFT changes, and what it does not</h2>
-  <div class="grid2">
-    <div class="card"><h3>Changes quickly</h3><ul><li>Format and turn-taking</li><li>Style, tone, length</li><li>Following instructions</li><li>Declining some requests</li></ul></div>
-    <div class="card"><h3>Mostly inherited from pretraining</h3><ul><li>Knowledge of the world</li><li>Fluency in each language</li><li>The frequency-shaped priors from Part 1</li></ul></div>
-  </div>
-  <p class="key" style="margin-top:30px">An assistant is still a next-token predictor underneath. SFT taught it a new kind of document, the helpful answer, so <b>the pull of the familiar survives SFT</b>.</p>
-  <div class="foot"><span>Lab 1 · SFT · see Zhou et al. 2023 (LIMA), “superficial alignment hypothesis”</span><span class="num"></span></div>
-</section>
-
-<section class="slide" data-title="How do we know SFT worked?" data-min="58" data-notes="Short: evaluation. I led the post-training evaluation framework for Villanova2.
-Three layers: benchmarks (many, in several languages), held-out conversations judged by people or by a judge model, and regression checks (nothing that worked before got worse, e.g. a language or safety).
-Public number from the 15B-A3B model card: average 73.82 over 85 benchmarks; M-ALERT safety 99.4.
-Teaching point: a single benchmark number hides a lot; look at where it fails.">
-  <div class="kicker">Stage 2 · evaluation</div>
-  <h2>How do we know SFT worked?</h2>
-  <div class="grid3">
-    <div class="card"><h3>Benchmarks</h3><p>Many tasks, several languages, each with a known answer.</p></div>
-    <div class="card"><h3>Judged conversations</h3><p>Held-out prompts, scored by people or by a judge model.</p></div>
-    <div class="card"><h3>Regression checks</h3><p>Nothing that worked before got worse: languages, safety, maths.</p></div>
-  </div>
-  <p style="margin-top:34px">Villanova2-15B-A3B model card: <b>73.82</b> average over <b>85</b> benchmarks.</p>
-  <p class="note">An average hides a lot. The interesting question is always: <b>where does it fail, and why?</b></p>
-  <div class="foot"><span>Lab 1 · SFT · evaluation</span><span class="num"></span></div>
-</section>
-
-<!-- ============================== PART 3: EXERCISE ============================== -->
-<section class="slide center section" data-title="Part 3" data-min="61" data-notes="Section break for the exercise.">
-  <div class="kicker">Part 3</div>
-  <h1>Your traps, round 2</h1>
-  <p>Use what you learned to predict, then check.</p>
-</section>
-
-<section class="slide" data-title="Two new traps, then test" data-min="61" data-notes="1) ALONE, 7 min: open the second form (QR B), same code, write two NEW traps. Submit BEFORE testing anything. Paper Sheet B as backup.
-2) IN PAIRS, 8 min: now test all four of your traps (the two from the start and the two new ones) on an assistant you use, 3 times each. Answers vary between runs.
-3) SHARE, 3 min: 2-3 students. Which trap worked? Which did not, and why might the model resist?
-Tell them: next lab you will show what happened when every trap was run 5 times on two Claude models.">
-  <div class="kicker">Part 3 · 18 minutes</div>
-  <h2>Two new traps, then test</h2>
-  <div style="display:grid;grid-template-columns:1fr 330px;gap:56px;align-items:start">
-    <ol style="font-size:32px;line-height:1.5;padding-left:1.2em;margin:0">
-      <li><b>Alone, 7 min:</b> open the second form, enter the <b>same code</b>, write <b>two new traps</b>. Submit <b>before</b> testing anything.</li>
-      <li><b>In pairs, 8 min:</b> test all four of your traps on an assistant you use, <b>3 times each</b> (answers vary).</li>
-      <li><b>Share, 3 min:</b> which trap worked? Which did not, and why might the model resist?</li>
-    </ol>
-    <div style="text-align:center">
-      <div class="qr"><svg role="img" aria-label="QR code for form B" version="1.1" viewBox="0 0 41 41" xmlns="http://www.w3.org/2000/svg"><path d="M2,2H3V3H2zM3,2H4V3H3zM4,2H5V3H4zM5,2H6V3H5zM6,2H7V3H6zM7,2H8V3H7zM8,2H9V3H8zM13,2H14V3H13zM14,2H15V3H14zM16,2H17V3H16zM17,2H18V3H17zM24,2H25V3H24zM25,2H26V3H25zM26,2H27V3H26zM32,2H33V3H32zM33,2H34V3H33zM34,2H35V3H34zM35,2H36V3H35zM36,2H37V3H36zM37,2H38V3H37zM38,2H39V3H38zM2,3H3V4H2zM8,3H9V4H8zM12,3H13V4H12zM14,3H15V4H14zM15,3H16V4H15zM16,3H17V4H16zM17,3H18V4H17zM22,3H23V4H22zM24,3H25V4H24zM26,3H27V4H26zM29,3H30V4H29zM30,3H31V4H30zM32,3H33V4H32zM38,3H39V4H38zM2,4H3V5H2zM4,4H5V5H4zM5,4H6V5H5zM6,4H7V5H6zM8,4H9V5H8zM10,4H11V5H10zM13,4H14V5H13zM15,4H16V5H15zM16,4H17V5H16zM18,4H19V5H18zM23,4H24V5H23zM25,4H26V5H25zM26,4H27V5H26zM28,4H29V5H28zM29,4H30V5H29zM30,4H31V5H30zM32,4H33V5H32zM34,4H35V5H34zM35,4H36V5H35zM36,4H37V5H36zM38,4H39V5H38zM2,5H3V6H2zM4,5H5V6H4zM5,5H6V6H5zM6,5H7V6H6zM8,5H9V6H8zM10,5H11V6H10zM11,5H12V6H11zM12,5H13V6H12zM13,5H14V6H13zM14,5H15V6H14zM15,5H16V6H15zM16,5H17V6H16zM19,5H20V6H19zM22,5H23V6H22zM24,5H25V6H24zM26,5H27V6H26zM27,5H28V6H27zM28,5H29V6H28zM29,5H30V6H29zM32,5H33V6H32zM34,5H35V6H34zM35,5H36V6H35zM36,5H37V6H36zM38,5H39V6H38zM2,6H3V7H2zM4,6H5V7H4zM5,6H6V7H5zM6,6H7V7H6zM8,6H9V7H8zM10,6H11V7H10zM14,6H15V7H14zM15,6H16V7H15zM16,6H17V7H16zM18,6H19V7H18zM19,6H20V7H19zM20,6H21V7H20zM21,6H22V7H21zM22,6H23V7H22zM23,6H24V7H23zM25,6H26V7H25zM27,6H28V7H27zM30,6H31V7H30zM32,6H33V7H32zM34,6H35V7H34zM35,6H36V7H35zM36,6H37V7H36zM38,6H39V7H38zM2,7H3V8H2zM8,7H9V8H8zM10,7H11V8H10zM11,7H12V8H11zM15,7H16V8H15zM18,7H19V8H18zM19,7H20V8H19zM23,7H24V8H23zM27,7H28V8H27zM28,7H29V8H28zM29,7H30V8H29zM30,7H31V8H30zM32,7H33V8H32zM38,7H39V8H38zM2,8H3V9H2zM3,8H4V9H3zM4,8H5V9H4zM5,8H6V9H5zM6,8H7V9H6zM7,8H8V9H7zM8,8H9V9H8zM10,8H11V9H10zM12,8H13V9H12zM14,8H15V9H14zM16,8H17V9H16zM18,8H19V9H18zM20,8H21V9H20zM22,8H23V9H22zM24,8H25V9H24zM26,8H27V9H26zM28,8H29V9H28zM30,8H31V9H30zM32,8H33V9H32zM33,8H34V9H33zM34,8H35V9H34zM35,8H36V9H35zM36,8H37V9H36zM37,8H38V9H37zM38,8H39V9H38zM10,9H11V10H10zM11,9H12V10H11zM14,9H15V10H14zM15,9H16V10H15zM16,9H17V10H16zM18,9H19V10H18zM19,9H20V10H19zM20,9H21V10H20zM21,9H22V10H21zM22,9H23V10H22zM23,9H24V10H23zM24,9H25V10H24zM25,9H26V10H25zM28,9H29V10H28zM29,9H30V10H29zM30,9H31V10H30zM2,10H3V11H2zM4,10H5V11H4zM5,10H6V11H5zM6,10H7V11H6zM7,10H8V11H7zM8,10H9V11H8zM11,10H12V11H11zM14,10H15V11H14zM15,10H16V11H15zM18,10H19V11H18zM21,10H22V11H21zM25,10H26V11H25zM26,10H27V11H26zM27,10H28V11H27zM28,10H29V11H28zM32,10H33V11H32zM33,10H34V11H33zM34,10H35V11H34zM35,10H36V11H35zM36,10H37V11H36zM2,11H3V12H2zM3,11H4V12H3zM6,11H7V12H6zM9,11H10V12H9zM10,11H11V12H10zM11,11H12V12H11zM16,11H17V12H16zM17,11H18V12H17zM19,11H20V12H19zM20,11H21V12H20zM22,11H23V12H22zM23,11H24V12H23zM25,11H26V12H25zM27,11H28V12H27zM28,11H29V12H28zM30,11H31V12H30zM31,11H32V12H31zM33,11H34V12H33zM37,11H38V12H37zM2,12H3V13H2zM4,12H5V13H4zM5,12H6V13H5zM6,12H7V13H6zM7,12H8V13H7zM8,12H9V13H8zM10,12H11V13H10zM11,12H12V13H11zM15,12H16V13H15zM17,12H18V13H17zM18,12H19V13H18zM19,12H20V13H19zM21,12H22V13H21zM23,12H24V13H23zM24,12H25V13H24zM27,12H28V13H27zM28,12H29V13H28zM29,12H30V13H29zM30,12H31V13H30zM32,12H33V13H32zM36,12H37V13H36zM37,12H38V13H37zM38,12H39V13H38zM3,13H4V14H3zM5,13H6V14H5zM11,13H12V14H11zM12,13H13V14H12zM13,13H14V14H13zM14,13H15V14H14zM16,13H17V14H16zM17,13H18V14H17zM20,13H21V14H20zM21,13H22V14H21zM22,13H23V14H22zM23,13H24V14H23zM24,13H25V14H24zM26,13H27V14H26zM31,13H32V14H31zM38,13H39V14H38zM5,14H6V15H5zM6,14H7V15H6zM8,14H9V15H8zM9,14H10V15H9zM10,14H11V15H10zM11,14H12V15H11zM12,14H13V15H12zM13,14H14V15H13zM14,14H15V15H14zM17,14H18V15H17zM19,14H20V15H19zM21,14H22V15H21zM26,14H27V15H26zM27,14H28V15H27zM28,14H29V15H28zM29,14H30V15H29zM31,14H32V15H31zM32,14H33V15H32zM33,14H34V15H33zM34,14H35V15H34zM35,14H36V15H35zM36,14H37V15H36zM37,14H38V15H37zM38,14H39V15H38zM2,15H3V16H2zM5,15H6V16H5zM6,15H7V16H6zM7,15H8V16H7zM11,15H12V16H11zM14,15H15V16H14zM20,15H21V16H20zM21,15H22V16H21zM25,15H26V16H25zM33,15H34V16H33zM2,16H3V17H2zM4,16H5V17H4zM8,16H9V17H8zM13,16H14V17H13zM14,16H15V17H14zM17,16H18V17H17zM20,16H21V17H20zM22,16H23V17H22zM23,16H24V17H23zM24,16H25V17H24zM27,16H28V17H27zM29,16H30V17H29zM32,16H33V17H32zM33,16H34V17H33zM34,16H35V17H34zM35,16H36V17H35zM37,16H38V17H37zM38,16H39V17H38zM4,17H5V18H4zM5,17H6V18H5zM6,17H7V18H6zM7,17H8V18H7zM9,17H10V18H9zM10,17H11V18H10zM12,17H13V18H12zM13,17H14V18H13zM16,17H17V18H16zM17,17H18V18H17zM18,17H19V18H18zM22,17H23V18H22zM23,17H24V18H23zM24,17H25V18H24zM26,17H27V18H26zM28,17H29V18H28zM33,17H34V18H33zM34,17H35V18H34zM38,17H39V18H38zM2,18H3V19H2zM3,18H4V19H3zM5,18H6V19H5zM6,18H7V19H6zM7,18H8V19H7zM8,18H9V19H8zM10,18H11V19H10zM12,18H13V19H12zM14,18H15V19H14zM15,18H16V19H15zM17,18H18V19H17zM20,18H21V19H20zM21,18H22V19H21zM22,18H23V19H22zM24,18H25V19H24zM25,18H26V19H25zM26,18H27V19H26zM27,18H28V19H27zM29,18H30V19H29zM31,18H32V19H31zM32,18H33V19H32zM33,18H34V19H33zM34,18H35V19H34zM36,18H37V19H36zM37,18H38V19H37zM2,19H3V20H2zM4,19H5V20H4zM7,19H8V20H7zM9,19H10V20H9zM10,19H11V20H10zM11,19H12V20H11zM12,19H13V20H12zM13,19H14V20H13zM17,19H18V20H17zM18,19H19V20H18zM19,19H20V20H19zM25,19H26V20H25zM27,19H28V20H27zM30,19H31V20H30zM33,19H34V20H33zM37,19H38V20H37zM2,20H3V21H2zM4,20H5V21H4zM5,20H6V21H5zM6,20H7V21H6zM7,20H8V21H7zM8,20H9V21H8zM15,20H16V21H15zM16,20H17V21H16zM20,20H21V21H20zM22,20H23V21H22zM24,20H25V21H24zM26,20H27V21H26zM27,20H28V21H27zM28,20H29V21H28zM29,20H30V21H29zM30,20H31V21H30zM32,20H33V21H32zM33,20H34V21H33zM37,20H38V21H37zM38,20H39V21H38zM3,21H4V22H3zM4,21H5V22H4zM5,21H6V22H5zM9,21H10V22H9zM11,21H12V22H11zM15,21H16V22H15zM16,21H17V22H16zM18,21H19V22H18zM23,21H24V22H23zM29,21H30V22H29zM31,21H32V22H31zM32,21H33V22H32zM33,21H34V22H33zM34,21H35V22H34zM38,21H39V22H38zM2,22H3V23H2zM3,22H4V23H3zM4,22H5V23H4zM5,22H6V23H5zM8,22H9V23H8zM9,22H10V23H9zM10,22H11V23H10zM11,22H12V23H11zM14,22H15V23H14zM18,22H19V23H18zM19,22H20V23H19zM24,22H25V23H24zM25,22H26V23H25zM26,22H27V23H26zM27,22H28V23H27zM28,22H29V23H28zM31,22H32V23H31zM32,22H33V23H32zM34,22H35V23H34zM35,22H36V23H35zM36,22H37V23H36zM2,23H3V24H2zM3,23H4V24H3zM5,23H6V24H5zM6,23H7V24H6zM7,23H8V24H7zM9,23H10V24H9zM10,23H11V24H10zM11,23H12V24H11zM12,23H13V24H12zM13,23H14V24H13zM15,23H16V24H15zM16,23H17V24H16zM18,23H19V24H18zM19,23H20V24H19zM21,23H22V24H21zM22,23H23V24H22zM23,23H24V24H23zM25,23H26V24H25zM27,23H28V24H27zM30,23H31V24H30zM35,23H36V24H35zM5,24H6V25H5zM6,24H7V25H6zM8,24H9V25H8zM15,24H16V25H15zM17,24H18V25H17zM18,24H19V25H18zM19,24H20V25H19zM22,24H23V25H22zM26,24H27V25H26zM27,24H28V25H27zM28,24H29V25H28zM29,24H30V25H29zM30,24H31V25H30zM32,24H33V25H32zM33,24H34V25H33zM34,24H35V25H34zM35,24H36V25H35zM37,24H38V25H37zM38,24H39V25H38zM2,25H3V26H2zM4,25H5V26H4zM6,25H7V26H6zM9,25H10V26H9zM11,25H12V26H11zM13,25H14V26H13zM15,25H16V26H15zM16,25H17V26H16zM17,25H18V26H17zM19,25H20V26H19zM20,25H21V26H20zM21,25H22V26H21zM23,25H24V26H23zM25,25H26V26H25zM26,25H27V26H26zM28,25H29V26H28zM29,25H30V26H29zM31,25H32V26H31zM32,25H33V26H32zM33,25H34V26H33zM34,25H35V26H34zM37,25H38V26H37zM38,25H39V26H38zM2,26H3V27H2zM3,26H4V27H3zM4,26H5V27H4zM6,26H7V27H6zM8,26H9V27H8zM10,26H11V27H10zM11,26H12V27H11zM13,26H14V27H13zM15,26H16V27H15zM18,26H19V27H18zM23,26H24V27H23zM25,26H26V27H25zM26,26H27V27H26zM27,26H28V27H27zM28,26H29V27H28zM29,26H30V27H29zM31,26H32V27H31zM32,26H33V27H32zM34,26H35V27H34zM36,26H37V27H36zM38,26H39V27H38zM2,27H3V28H2zM3,27H4V28H3zM5,27H6V28H5zM6,27H7V28H6zM11,27H12V28H11zM13,27H14V28H13zM16,27H17V28H16zM17,27H18V28H17zM20,27H21V28H20zM22,27H23V28H22zM23,27H24V28H23zM25,27H26V28H25zM27,27H28V28H27zM28,27H29V28H28zM30,27H31V28H30zM35,27H36V28H35zM2,28H3V29H2zM8,28H9V29H8zM9,28H10V29H9zM11,28H12V29H11zM17,28H18V29H17zM18,28H19V29H18zM19,28H20V29H19zM20,28H21V29H20zM21,28H22V29H21zM23,28H24V29H23zM24,28H25V29H24zM27,28H28V29H27zM28,28H29V29H28zM29,28H30V29H29zM33,28H34V29H33zM35,28H36V29H35zM36,28H37V29H36zM37,28H38V29H37zM38,28H39V29H38zM2,29H3V30H2zM5,29H6V30H5zM7,29H8V30H7zM9,29H10V30H9zM10,29H11V30H10zM13,29H14V30H13zM15,29H16V30H15zM16,29H17V30H16zM17,29H18V30H17zM21,29H22V30H21zM22,29H23V30H22zM23,29H24V30H23zM28,29H29V30H28zM29,29H30V30H29zM30,29H31V30H30zM31,29H32V30H31zM32,29H33V30H32zM2,30H3V31H2zM4,30H5V31H4zM6,30H7V31H6zM8,30H9V31H8zM12,30H13V31H12zM14,30H15V31H14zM17,30H18V31H17zM19,30H20V31H19zM21,30H22V31H21zM22,30H23V31H22zM24,30H25V31H24zM25,30H26V31H25zM27,30H28V31H27zM28,30H29V31H28zM29,30H30V31H29zM30,30H31V31H30zM31,30H32V31H31zM32,30H33V31H32zM33,30H34V31H33zM34,30H35V31H34zM36,30H37V31H36zM37,30H38V31H37zM38,30H39V31H38zM10,31H11V32H10zM11,31H12V32H11zM12,31H13V32H12zM13,31H14V32H13zM15,31H16V32H15zM18,31H19V32H18zM20,31H21V32H20zM21,31H22V32H21zM22,31H23V32H22zM25,31H26V32H25zM28,31H29V32H28zM29,31H30V32H29zM30,31H31V32H30zM34,31H35V32H34zM35,31H36V32H35zM2,32H3V33H2zM3,32H4V33H3zM4,32H5V33H4zM5,32H6V33H5zM6,32H7V33H6zM7,32H8V33H7zM8,32H9V33H8zM11,32H12V33H11zM15,32H16V33H15zM16,32H17V33H16zM17,32H18V33H17zM20,32H21V33H20zM22,32H23V33H22zM24,32H25V33H24zM30,32H31V33H30zM32,32H33V33H32zM34,32H35V33H34zM36,32H37V33H36zM37,32H38V33H37zM38,32H39V33H38zM2,33H3V34H2zM8,33H9V34H8zM10,33H11V34H10zM11,33H12V34H11zM12,33H13V34H12zM14,33H15V34H14zM15,33H16V34H15zM16,33H17V34H16zM18,33H19V34H18zM26,33H27V34H26zM30,33H31V34H30zM34,33H35V34H34zM35,33H36V34H35zM37,33H38V34H37zM2,34H3V35H2zM4,34H5V35H4zM5,34H6V35H5zM6,34H7V35H6zM8,34H9V35H8zM10,34H11V35H10zM11,34H12V35H11zM12,34H13V35H12zM14,34H15V35H14zM15,34H16V35H15zM16,34H17V35H16zM20,34H21V35H20zM21,34H22V35H21zM22,34H23V35H22zM23,34H24V35H23zM24,34H25V35H24zM26,34H27V35H26zM27,34H28V35H27zM29,34H30V35H29zM30,34H31V35H30zM31,34H32V35H31zM32,34H33V35H32zM33,34H34V35H33zM34,34H35V35H34zM36,34H37V35H36zM37,34H38V35H37zM2,35H3V36H2zM4,35H5V36H4zM5,35H6V36H5zM6,35H7V36H6zM8,35H9V36H8zM10,35H11V36H10zM13,35H14V36H13zM15,35H16V36H15zM17,35H18V36H17zM18,35H19V36H18zM19,35H20V36H19zM25,35H26V36H25zM26,35H27V36H26zM28,35H29V36H28zM29,35H30V36H29zM31,35H32V36H31zM32,35H33V36H32zM34,35H35V36H34zM35,35H36V36H35zM38,35H39V36H38zM2,36H3V37H2zM4,36H5V37H4zM5,36H6V37H5zM6,36H7V37H6zM8,36H9V37H8zM10,36H11V37H10zM11,36H12V37H11zM12,36H13V37H12zM13,36H14V37H13zM15,36H16V37H15zM20,36H21V37H20zM22,36H23V37H22zM23,36H24V37H23zM26,36H27V37H26zM28,36H29V37H28zM30,36H31V37H30zM35,36H36V37H35zM36,36H37V37H36zM37,36H38V37H37zM38,36H39V37H38zM2,37H3V38H2zM8,37H9V38H8zM12,37H13V38H12zM15,37H16V38H15zM16,37H17V38H16zM18,37H19V38H18zM23,37H24V38H23zM24,37H25V38H24zM25,37H26V38H25zM26,37H27V38H26zM30,37H31V38H30zM32,37H33V38H32zM34,37H35V38H34zM38,37H39V38H38zM2,38H3V39H2zM3,38H4V39H3zM4,38H5V39H4zM5,38H6V39H5zM6,38H7V39H6zM7,38H8V39H7zM8,38H9V39H8zM10,38H11V39H10zM11,38H12V39H11zM12,38H13V39H12zM13,38H14V39H13zM14,38H15V39H14zM15,38H16V39H15zM16,38H17V39H16zM19,38H20V39H19zM20,38H21V39H20zM24,38H25V39H24zM26,38H27V39H26zM27,38H28V39H27zM28,38H29V39H28zM31,38H32V39H31zM34,38H35V39H34zM35,38H36V39H35zM36,38H37V39H36zM37,38H38V39H37zM38,38H39V39H38z" id="qr-path" fill="#000000" fill-opacity="1" fill-rule="nonzero" stroke="none" /></svg></div>
-      <a class="formlink mono muted" href="https://sailab-annotazione.diism.unisi.it/algebra-practice/s/p2-lab1-b" style="display:block;margin-top:10px;font-size:16px;line-height:1.45">sailab-annotazione.diism.unisi.it<br>/algebra-practice/s/p2-lab1-b</a>
-    </div>
-  </div>
-  <div class="foot"><span>Lab 1 · research use only with consent</span><span class="num"></span></div>
-</section>
-
-<section class="slide" data-title="Take-aways" data-min="80" data-notes="Summarise in three lines. Then the preview: next lab is preference training and RL, which add their own fingerprints.">
+<section class="slide" data-title="Take-aways" data-min="80" data-notes="Summarise in three lines. Then the preview: next lab finishes SFT, then preference training and RL, which add their own fingerprints.">
   <div class="kicker">Summary</div>
   <h2>Three things to keep</h2>
   <ol style="font-size:34px;line-height:1.5;padding-left:1.2em">
     <li><b>Pretraining</b> learns next-token probabilities, and those probabilities carry the <b>frequencies</b> of the training data.</li>
-    <li><b>SFT</b> uses the same objective on example conversations: it changes behaviour fast, but knowledge and priors mostly come from pretraining.</li>
+    <li><b>SFT</b> uses the same objective on example conversations: a chat template marks the turns, and the loss mask makes the model learn only the assistant's answers.</li>
     <li>So expect <b>the pull of the familiar</b>: when an input looks like a famous text but differs in a detail, check that detail.</li>
   </ol>
   <div class="foot"><span>Lab 1 · summary</span><span class="num"></span></div>
 </section>
 
-<section class="slide" data-title="Next lab and reading" data-min="85" data-notes="Next lab: how a model learns which of two answers is 'better', and how rewards for checkable answers work. Each adds its own fingerprint.
+<section class="slide" data-title="Next lab and reading" data-min="85" data-notes="Next lab: the rest of SFT; then how a model learns which of two answers is 'better', and how rewards for checkable answers work. Each adds its own fingerprint.
 Reading is optional.">
   <div class="kicker">Next time</div>
-  <h2>Lab 2: preference training and RL</h2>
-  <p>How does a model learn which of two answers is <i>better</i>? And what happens when only checkable answers are rewarded?</p>
-  <p>And: <b>what happened to your traps</b> when we ran each one 5 times on two Claude models.</p>
+  <h2>Lab 2: SFT, preference training and RL</h2>
+  <p>First the rest of SFT: what the data looks like, and what SFT changes. Then: how does a model learn which of two answers is <i>better</i>? And what happens when only checkable answers are rewarded?</p>
+  <p>And: <b>what happened to your traps</b> when we ran each one 5 times on four models.</p>
   <h3 style="margin-top:34px">Optional reading</h3>
   <ul class="refs">
     <li>Brown et al. (2020). Language models are few-shot learners. arXiv:2005.14165</li>
